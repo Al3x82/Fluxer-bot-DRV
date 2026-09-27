@@ -1,0 +1,26 @@
+xp:
+  enabled: true
+
+  # Initial values. Tune these before production use.
+  game_interval_minutes: 30
+  game_interval_xp: 10
+
+  session_max_credit_seconds: 30
+  session_max_gap_seconds: 90
+  daily_cap_timezone: Europe/Rome
+
+  # Maximum XP that automatic activity can award per player per UTC day.
+  daily_cap: 250
+
+rating:
+  enabled: true
+  initial: 1000
+  minimum: 0
+  maximum: 3000
+
+news:
+  enabled: true
+  interval: 300
+
+  # Add only feeds that you have verified and want to publish.
+  sources: []

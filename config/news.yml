@@ -1,0 +1,34 @@
+news:
+  enabled: true
+  poll_interval: 300
+
+  # Al primo avvio salva le news già presenti nel DB,
+  # ma NON le pubblica nel canale Fluxer.
+  bootstrap_without_posting: true
+
+  # Non pubblica una news appena scoperta se è più vecchia
+  # di 72 ore. 0 = nessun limite.
+  max_age_hours: 72
+
+  # Protezione contro raffiche di messaggi.
+  max_posts_per_poll: 5
+
+  # Regex opzionale sui titoli da ignorare.
+  # Esempio: '(sale|discount|weekend deal)'
+  exclude_title_regex: ''
+
+  steam:
+    feeds: steam_community_announcements
+    fetch_count: 20
+    summary_length: 1000
+
+    sources:
+      - key: arma3
+        label: Arma 3
+        appid: 107410
+        enabled: true
+
+      - key: reforger
+        label: Arma Reforger
+        appid: 1874880
+        enabled: true

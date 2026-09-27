@@ -1,0 +1,23 @@
+[Unit]
+Description=DRV Bot - Monitor, XP, Rating and News
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=drvbot
+Group=drvbot
+WorkingDirectory=/opt/drv-bot
+EnvironmentFile=/opt/drv-bot/.env
+ExecStart=/opt/drv-bot/venv/bin/python /opt/drv-bot/main.py
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/drv-bot/state
+
+[Install]
+WantedBy=multi-user.target

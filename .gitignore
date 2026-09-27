@@ -1,0 +1,17 @@
+venv/
+__pycache__/
+*.pyc
+
+.env
+.env.*
+
+state/*.json
+state/*message_id*
+
+*.bak
+*.log
+
+.pytest_cache/
+.ruff_cache/
+
+.vscode/
