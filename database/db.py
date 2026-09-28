@@ -530,6 +530,31 @@ class Database:
         active_rows = []
 
         with self.connection() as conn:
+            # Ogni giocatore rilevato da A2S deve esistere
+            # immediatamente nella tabella players.
+            #
+            # Non aggiorniamo updated_at a ogni poll:
+            # viene aggiornato solo se cambia il display_name.
+            for external_id, display_name in present.items():
+                conn.execute(
+                    """
+                    INSERT INTO players(
+                        external_id,
+                        display_name
+                    )
+                    VALUES (%s, %s)
+                    ON CONFLICT(external_id)
+                    DO UPDATE SET
+                        display_name = EXCLUDED.display_name,
+                        updated_at = now()
+                    WHERE players.display_name
+                        IS DISTINCT FROM EXCLUDED.display_name
+                    """,
+                    (
+                        external_id,
+                        display_name,
+                    ),
+                )
             cur = conn.execute(
                 """
                 SELECT *
