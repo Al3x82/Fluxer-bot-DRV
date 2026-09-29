@@ -650,15 +650,6 @@ class Monitor:
             state,
         )
 
-        self.database.record_event(
-            "SERVER_STATE",
-            (
-                f"server-state:"
-                f"{state['generated_at']}"
-            ),
-            state,
-        )
-
         status = build_status(
             results,
             self.interval,

@@ -5,15 +5,47 @@ from datetime import datetime, timezone
 import requests
 
 STEAM_NEWS_URL = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/"
+STEAM_CLAN_IMAGE_BASE = "https://clan.cloudflare.steamstatic.com/images"
+
+def extract_steam_image(value):
+    """Estrae il primo placeholder {STEAM_CLAN_IMAGE}/... da un contenuto Steam."""
+    value = html.unescape(str(value or ""))
+
+    match = re.search(
+        r"\{STEAM_CLAN_IMAGE\}/([^\s\]\[\"'<>]+)",
+        value,
+        flags=re.IGNORECASE,
+    )
+
+    if not match:
+        return None
+
+    path = match.group(1).lstrip("/")
+    return f"{STEAM_CLAN_IMAGE_BASE}/{path}"
 
 
 def clean_text(value, limit=1200):
     value = html.unescape(str(value or ""))
-    value = re.sub(r"\[/?[a-zA-Z0-9_*=-]+(?:=[^\]]+)?\]", " ", value)
+
+    # Rimuove immagini Steam dal testo: vengono gestite separatamente.
+    value = re.sub(
+        r"\{STEAM_CLAN_IMAGE\}/[^\s\]\[\"'<>]+",
+        " ",
+        value,
+        flags=re.IGNORECASE,
+    )
+
+    value = re.sub(
+        r"\[/?[a-zA-Z0-9_*=-]+(?:=[^\]]+)?\]",
+        " ",
+        value,
+    )
     value = re.sub(r"<[^>]+>", " ", value)
     value = re.sub(r"\s+", " ", value).strip()
+
     if len(value) > limit:
         value = value[: max(0, limit - 1)].rstrip() + "…"
+
     return value
 
 
@@ -74,6 +106,7 @@ class SteamNewsSource:
                 "title": title,
                 "url": str(raw.get("url") or "").strip(),
                 "summary": clean_text(raw.get("contents"), self.summary_length),
+                "image_url": extract_steam_image(raw.get("contents")),
                 "published_at": published_at,
                 "feed_name": raw.get("feedname"),
                 "feed_label": raw.get("feedlabel"),

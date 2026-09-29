@@ -10,7 +10,7 @@ xp:
   daily_cap_timezone: Europe/Rome
 
   # Maximum XP that automatic activity can award per player per UTC day.
-  daily_cap: 250
+  daily_cap: 400
 
 rating:
   enabled: true

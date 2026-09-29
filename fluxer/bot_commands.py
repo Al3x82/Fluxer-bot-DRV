@@ -2,7 +2,7 @@ import logging
 import os
 import re
 
-from xp.levels import level_for_xp
+from xp.levels import level_for_xp, level_name_for_xp
 from fluxer.link_store import LinkStore
 
 
@@ -60,21 +60,21 @@ class BotCommands:
         lines = [
             "🤖 **DRV Bot — comandi**",
             "",
-            "`!xp` — mostra il tuo XP collegato",
-            "`!rank` — mostra la tua posizione",
-            "`!leaderboard [arma3|reforger] [N]` — classifica XP",
-            "`!whoami` — mostra ID Fluxer e identità collegate",
-            "`!link <arma3|reforger> <nome>` — collega il profilo di gioco",
-            "`!unlink <arma3|reforger>` — rimuove un collegamento",
-            "`!ping` — test del bot",
+            "`.xp` — mostra il tuo XP collegato",
+            "`.rank` — mostra la tua posizione",
+            "`.leaderboard [arma3|reforger] [N]` — classifica XP",
+            "`.whoami` — mostra ID Fluxer e identità collegate",
+            "`.link <arma3|reforger> <nome>` — collega il profilo di gioco",
+            "`.unlink <arma3|reforger>` — rimuove un collegamento",
+            "`.ping` — test del bot",
         ]
 
         if admin:
             lines += [
                 "",
                 "**Admin**",
-                "`!bind <fluxer_id> <arma3|reforger> <nome>`",
-                "`!award <arma3|reforger> <nome> <xp> <motivo>`",
+                "`.bind <fluxer_id> <arma3|reforger> <nome>`",
+                "`.award <arma3|reforger> <nome> <xp> <motivo>`",
             ]
 
         return "\n".join(lines)
@@ -98,12 +98,13 @@ class BotCommands:
             total_xp += xp
 
             level = level_for_xp(xp)
+            level_name = level_name_for_xp(xp)
 
             lines.append(
                 f"**{item['server']} — {item['display_name']}**"
             )
             lines.append(
-                f"XP: `{xp}` • Livello: `{level}` • Rating: `{rating}`"
+                 f"XP: `{xp}` • Grado: **{level_name}** • Rating: `{rating}`"
             )
 
             today = self.db.get_xp_today(
@@ -153,9 +154,14 @@ class BotCommands:
             if not row:
                 continue
 
+            rank_xp = int(row["xp"] or 0)
+            rank_name = level_name_for_xp(rank_xp)
+
             lines.append(
-                f"**{item['server']} — {row['display_name']}**: "
-                f"`#{row['rank']}` • `{row['xp']} XP`"
+                f"**{item['server']} — {row['display_name']}**\n"
+                f"Posizione: `#{row['rank']}` • "
+                f"Grado: **{rank_name}** • "
+                f"`{rank_xp} XP`"
             )
 
         return "\n".join(lines)
@@ -196,9 +202,12 @@ class BotCommands:
 
         for pos, row in enumerate(rows, 1):
             source = row["external_id"].split(":", 1)[0].upper()
+            xp = int(row["xp"] or 0)
+            rank_name = level_name_for_xp(xp)
+
             lines.append(
                 f"`{pos:>2}.` **{row['display_name']}** "
-                f"— `{row['xp']} XP` • LV `{level_for_xp(row['xp'])}` "
+                f"— `{xp} XP` • **{rank_name}** "
                 f"• {source}"
             )
 
