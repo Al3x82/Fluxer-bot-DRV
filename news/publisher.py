@@ -77,6 +77,132 @@ def format_news_message(item, summary_limit=900):
 
     return "\n".join(lines)[:1900]
 
+def build_news_embed(item):
+    """
+    Costruisce content + embed in base alla sorgente.
+
+    Steam mantiene il formato standard.
+    I bollettini WordPress DRV hanno un formato dedicato.
+    """
+
+    source_key = str(
+        item.get("source_key") or ""
+    ).strip()
+
+    source = neutralize_mentions(
+        item.get("source") or "News"
+    )
+
+    title = neutralize_mentions(
+        item.get("title") or "News"
+    )
+
+    raw_summary = str(
+        item.get("summary") or ""
+    )
+
+    news_url = str(
+        item.get("url") or ""
+    ).strip()
+
+    # =========================
+    # BOLLETTINO UFFICIALE DRV
+    # =========================
+
+    if source_key == "wordpress:drv_bollettino":
+        summary = neutralize_mentions(
+            raw_summary
+        )
+
+        summary = re.sub(
+            r"\s+",
+            " ",
+            summary,
+        ).strip()
+
+        if len(summary) > 4000:
+            summary = (
+                summary[:3999].rstrip()
+                + "…"
+            )
+
+        embed = {
+            "type": "rich",
+            "title": title[:256],
+            "description": summary,
+            "footer": {
+                "text": "Drunken Reapers Veterans"
+            },
+        }
+
+        if news_url:
+            embed["url"] = news_url
+
+        return {
+            "content": (
+                "📜 **BOLLETTINO UFFICIALE DRV**"
+            ),
+            "embeds": [embed],
+            "allowed_mentions": {
+                "parse": []
+            },
+        }
+
+    # =========================
+    # NEWS STANDARD / STEAM
+    # =========================
+
+    image_url = extract_steam_image(
+        raw_summary
+    )
+
+    summary = re.sub(
+        r"\{STEAM_CLAN_IMAGE\}/[^\s\]\[\"'<>]+",
+        "",
+        raw_summary,
+        flags=re.IGNORECASE,
+    )
+
+    summary = neutralize_mentions(
+        summary
+    )
+
+    summary = re.sub(
+        r"\s+",
+        " ",
+        summary,
+    ).strip()
+
+    if len(summary) > 4000:
+        summary = (
+            summary[:3999].rstrip()
+            + "…"
+        )
+
+    embed = {
+        "type": "rich",
+        "title": title[:256],
+        "description": summary,
+        "footer": {
+            "text": source
+        },
+    }
+
+    if news_url:
+        embed["url"] = news_url
+
+    if image_url:
+        embed["image"] = {
+            "url": image_url
+        }
+
+    return {
+        "content": f"📰 **{source}**",
+        "embeds": [embed],
+        "allowed_mentions": {
+            "parse": []
+        },
+    }    
 
 class FluxerNewsPublisher:
     def __init__(self, channel_id=None):
@@ -102,60 +228,27 @@ class FluxerNewsPublisher:
         })
 
     def send(self, item):
-        raw_summary = str(item.get("summary") or "")
-        image_url = extract_steam_image(raw_summary)
-
-        # Rimuove il placeholder Steam dal testo
-        summary = re.sub(
-            r"\{STEAM_CLAN_IMAGE\}/[^\s\]\[\"'<>]+",
-            "",
-            raw_summary,
-            flags=re.IGNORECASE,
-        )
-
-        summary = neutralize_mentions(summary)
-        summary = re.sub(r"\s+", " ", summary).strip()
-
-        if len(summary) > 4000:
-            summary = summary[:3999].rstrip() + "…"
-
-        source = neutralize_mentions(item.get("source") or "News")
-        title = neutralize_mentions(item.get("title") or "News")
-        news_url = str(item.get("url") or "").strip()
-
-        embed = {
-            "type": "rich",
-            "title": title[:256],
-            "description": summary,
-            "footer": {
-                "text": source
-            },
-        }
-
-        if news_url:
-            embed["url"] = news_url
-
-        if image_url:
-            embed["image"] = {
-                "url": image_url
-            }
+        payload = build_news_embed(item)
 
         response = self.http.post(
-            f"{self.api_base}/channels/{self.channel_id}/messages",
-            json={
-                "content": f"📰 **{source}**",
-                "embeds": [embed],
-                "allowed_mentions": {"parse": []},
-            },
+            (
+                f"{self.api_base}/channels/"
+                f"{self.channel_id}/messages"
+            ),
+            json=payload,
             timeout=15,
         )
 
         if response.status_code >= 300:
             raise RuntimeError(
-                f"Fluxer HTTP {response.status_code}: {response.text[:1000]}"
+                f"Fluxer HTTP "
+                f"{response.status_code}: "
+                f"{response.text[:1000]}"
             )
 
         try:
             return response.json()
         except ValueError:
-            return {"ok": True}
+            return {
+                "ok": True
+            }

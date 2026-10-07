@@ -32,3 +32,13 @@ news:
         label: Arma Reforger
         appid: 1874880
         enabled: true
+
+  wordpress:
+    summary_length: 3000
+
+    sources:
+      - key: drv_bollettino
+        label: "Bollettino Ufficiale DRV"
+        feed_url: "https://www.drunkenreapersveterans.org/category/bollettino-ufficiale/feed/"
+        enabled: true
+        timeout: 15

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from news.steam import SteamNewsSource
 from news.store import NewsStore
+from news.wordpress import WordPressNewsSource
 
 log = logging.getLogger("drv-news")
 
@@ -44,6 +45,9 @@ class NewsService:
             {"key": "reforger", "label": "Arma Reforger", "appid": 1874880, "enabled": True},
         ]
 
+        # -------------------------
+        # Steam sources
+        # -------------------------
         self.sources = []
         for raw in raw_sources:
             source = SteamNewsSource(
@@ -55,6 +59,48 @@ class NewsService:
                 count=raw.get("fetch_count", default_count),
                 summary_length=raw.get("summary_length", default_summary),
             )
+            if source.enabled:
+                self.sources.append(source)
+
+        # -------------------------
+        # WordPress sources
+        # -------------------------
+        wordpress_cfg = cfg.get("wordpress") or {}
+
+        default_wp_summary = int(
+            wordpress_cfg.get(
+                "summary_length",
+                1000,
+            )
+        )
+
+        raw_wp_sources = (
+            wordpress_cfg.get("sources")
+            or []
+        )
+
+        for raw in raw_wp_sources:
+            source = WordPressNewsSource(
+                key=raw["key"],
+                label=raw.get(
+                    "label",
+                    raw["key"],
+                ),
+                feed_url=raw["feed_url"],
+                enabled=raw.get(
+                    "enabled",
+                    True,
+                ),
+                summary_length=raw.get(
+                    "summary_length",
+                    default_wp_summary,
+                ),
+                timeout=raw.get(
+                    "timeout",
+                    15,
+                ),
+            )
+
             if source.enabled:
                 self.sources.append(source)
 
