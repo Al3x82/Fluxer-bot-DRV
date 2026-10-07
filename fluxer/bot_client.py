@@ -426,7 +426,16 @@ class FluxerBotClient:
         )
 
         if author.get("bot"):
-            return False
+            trusted_bot_ids = {
+                bot_id.strip()
+                for bot_id in os.getenv(
+                    "FLUXER_TRUSTED_BOT_IDS", ""
+                ).split(",")
+                if bot_id.strip()
+            }
+
+            if str(author.get("id") or "") not in trusted_bot_ids:
+                return False
 
         author_id = str(
             author.get("id")

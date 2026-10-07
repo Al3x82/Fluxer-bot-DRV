@@ -63,6 +63,7 @@ class BotCommands:
             "`.xp` — mostra il tuo XP collegato",
             "`.rank` — mostra la tua posizione",
             "`.leaderboard [arma3|reforger] [N]` — classifica XP",
+            "`.fxleaderboard [N]` — classifica XP dei membri Fluxer",
             "`.whoami` — mostra ID Fluxer e identità collegate",
             "`.link <arma3|reforger> <nome>` — collega il profilo di gioco",
             "`.unlink <arma3|reforger>` — rimuove un collegamento",
@@ -80,40 +81,41 @@ class BotCommands:
         return "\n".join(lines)
 
     def profile_text(self, user_id):
-        links = self.links.links_for_user(user_id)
-
-        if not links:
-            return (
-                "Non hai ancora un'identità di gioco collegata.\n"
-                "Usa `!link arma3 <nome>` oppure `!link reforger <nome>` "
-                "se il self-link è abilitato."
+            profile = self.links.profile_for_user(
+                user_id
             )
 
-        total_xp = 0
-        lines = ["🏅 **Profilo XP DRV**", ""]
+            if not profile:
+                return (
+                    "Non hai ancora un'identità di gioco collegata.\n"
+                    "Usa `.link arma3 <nome>` oppure "
+                    "`.link reforger <nome>` "
+                    "se il self-link è abilitato."
+                )
 
-        for item in links:
-            xp = int(item.get("xp") or 0)
-            rating = int(item.get("rating") or 1000)
-            total_xp += xp
+            identities = profile["identities"]
 
-            level = level_for_xp(xp)
-            level_name = level_name_for_xp(xp)
-
-            lines.append(
-                f"**{item['server']} — {item['display_name']}**"
-            )
-            lines.append(
-                 f"XP: `{xp}` • Grado: **{level_name}** • Rating: `{rating}`"
+            total_xp = int(
+                profile.get("xp") or 0
             )
 
-            today = self.db.get_xp_today(
-                item["external_id"],
-                getattr(
-                    self.xp,
-                    "daily_cap_timezone",
-                    "Europe/Rome",
-                ),
+            total_seconds = int(
+                profile.get("active_seconds") or 0
+            )
+
+            total_hours = total_seconds // 3600
+            total_minutes = (
+                total_seconds % 3600
+            ) // 60
+
+            rank_name = level_name_for_xp(
+                total_xp
+            )
+
+            timezone_name = getattr(
+                self.xp,
+                "daily_cap_timezone",
+                "Europe/Rome",
             )
 
             cap = int(
@@ -124,94 +126,168 @@ class BotCommands:
                 )
             )
 
+            total_today = 0
+
+            for item in identities:
+                total_today += int(
+                    self.db.get_xp_today(
+                        item["external_id"],
+                        timezone_name,
+                    )
+                    or 0
+                )
+
+            lines = [
+                "🏅 **Profilo DRV**",
+                "",
+                f"Grado: **{rank_name}**",
+                f"XP totali: `{total_xp}`",
+                (
+                    f"Tempo di gioco: "
+                    f"`{total_hours}h {total_minutes:02d}m`"
+                ),
+            ]
+
             if cap > 0:
                 lines.append(
-                    f"Oggi: `{today}/{cap} XP`"
+                    f"Oggi: `{total_today}/{cap} XP`"
                 )
 
             lines.append("")
 
-        if len(links) > 1:
-            lines.append(
-                f"**XP complessivi collegati:** `{total_xp}`"
-            )
-
-        return "\n".join(lines).strip()
-
-    def rank_text(self, user_id):
-        links = self.links.links_for_user(user_id)
-
-        if not links:
-            return "Nessuna identità di gioco collegata."
-
-        lines = ["📊 **Posizione DRV**", ""]
-
-        for item in links:
-            row = self.links.rank_for_player(
-                item["external_id"]
-            )
-
-            if not row:
-                continue
-
-            rank_xp = int(row["xp"] or 0)
-            rank_name = level_name_for_xp(rank_xp)
-
-            lines.append(
-                f"**{item['server']} — {row['display_name']}**\n"
-                f"Posizione: `#{row['rank']}` • "
-                f"Grado: **{rank_name}** • "
-                f"`{rank_xp} XP`"
-            )
-
-        return "\n".join(lines)
-
-    def leaderboard_text(self, args):
-        server = None
-        limit = 10
-
-        if args:
-            first = args[0].casefold()
-
-            if first in {"arma3", "reforger"}:
-                server = first
-                args = args[1:]
-
-        if args:
-            try:
-                limit = max(1, min(int(args[0]), 20))
-            except ValueError:
-                return (
-                    "Uso: `!leaderboard [arma3|reforger] [1-20]`"
+            for item in identities:
+                xp = int(
+                    item.get("xp") or 0
                 )
 
+                rating = int(
+                    item.get("rating") or 1000
+                )
+
+                seconds = int(
+                    item.get("active_seconds") or 0
+                )
+
+                hours = seconds // 3600
+                minutes = (
+                    seconds % 3600
+                ) // 60
+
+                lines.append(
+                    f"🎮 **{item['server']} — "
+                    f"{item['display_name']}**"
+                )
+
+                lines.append(
+                    f"XP: `{xp}` • "
+                    f"Tempo: `{hours}h {minutes:02d}m` • "
+                    f"Rating: `{rating}`"
+                )
+
+                lines.append("")
+
+            return "\n".join(lines).strip()
+
+    def rank_text(self, user_id):
+        row = self.links.unified_rank_for_user(
+            user_id
+        )
+
+        if not row:
+            return (
+                "Non hai ancora un'identità di gioco collegata."
+            )
+
+        xp = int(row["xp"] or 0)
+        rank_name = level_name_for_xp(xp)
+
+        return "\n".join(
+            [
+                "📊 **Posizione DRV**",
+                "",
+                f"Posizione: `#{row['rank']}`",
+                f"Grado: **{rank_name}**",
+                f"XP totali: `{xp}`",
+            ]
+        )
+
+    def leaderboard_text(self, server=None, limit=10):
         rows = self.links.leaderboard(
             server=server,
             limit=limit,
         )
 
         if not rows:
-            return "Nessun giocatore presente nella classifica."
+            return "🏆 **DRV XP Leaderboard**\n\nNessun giocatore classificato."
 
-        title = "🏆 **DRV XP Leaderboard"
-        if server:
-            title += f" — {server.upper()}"
-        title += "**"
-
-        lines = [title, ""]
+        lines = [
+            "🏆 **DRV XP Leaderboard**",
+            "",
+        ]
 
         for pos, row in enumerate(rows, 1):
-            source = row["external_id"].split(":", 1)[0].upper()
             xp = int(row["xp"] or 0)
             rank_name = level_name_for_xp(xp)
 
+            source = (
+                row["external_id"]
+                .split(":", 1)[0]
+                .upper()
+            )
+
             lines.append(
-                f"`{pos:>2}.` **{row['display_name']}** "
-                f"— `{xp} XP` • **{rank_name}** "
-                f"• {source}"
+                f"`{pos:>2}.` "
+                f"**{row['display_name']}** "
+                f"— `{xp} XP` • "
+                f"**{rank_name}** • "
+                f"{source}"
             )
 
         return "\n".join(lines)
+
+    def fxleaderboard_text(self, limit=10):
+            rows = self.links.unified_leaderboard(
+                limit
+            )
+    
+            if not rows:
+                return (
+                    "🏆 **DRV Fluxer Leaderboard**\n\n"
+                    "Nessun membro Fluxer classificato."
+                )
+    
+            lines = [
+                "🏆 **DRV Fluxer Leaderboard**",
+                "",
+            ]
+    
+            for pos, row in enumerate(
+                rows,
+                1,
+            ):
+                xp = int(row["xp"] or 0)
+    
+                rank_name = level_name_for_xp(
+                    xp
+                )
+    
+                servers = " + ".join(
+                    row.get("servers") or []
+                )
+    
+                lines.append(
+                    f"`{pos:>2}.` "
+                    f"**{row['display_name']}** "
+                    f"— `{xp} XP` • "
+                    f"**{rank_name}**"
+                    + (
+                        f" • {servers}"
+                        if servers
+                        else ""
+                    )
+                )
+    
+            return "\n".join(lines)
 
     def link_self(self, user_id, args):
         if not self.allow_self_link:
@@ -448,6 +524,28 @@ class BotCommands:
         if command in {"leaderboard", "top", "classifica"}:
             return self.leaderboard_text(
                 args
+            )
+
+        if command in {
+            "fxleaderboard",
+            "fxtop",
+            "fxclassifica",
+        }:
+            limit = 10
+
+            if args:
+                try:
+                    limit = int(args[0])
+                except (ValueError, TypeError):
+                    return (
+                        "Uso: `.fxleaderboard [N]`\n"
+                        "Esempio: `.fxleaderboard 10`"
+                    )
+
+            limit = max(1, min(limit, 25))
+
+            return self.fxleaderboard_text(
+                limit=limit
             )
 
         if command == "link":

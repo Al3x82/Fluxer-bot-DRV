@@ -199,6 +199,88 @@ class LinkStore:
             )
             return cur.fetchall()
 
+    def profile_for_user(self, fluxer_user_id):
+            """
+            Profilo DRV aggregato di un utente Fluxer.
+
+            Mantiene separate le identità ARMA3/REFORGER nel database,
+            ma aggrega XP, rating e tempo di gioco a livello Fluxer.
+            """
+
+            fluxer_user_id = str(fluxer_user_id)
+
+            with self.db.connection() as conn:
+                links = conn.execute(
+                    """
+                    SELECT
+                        l.fluxer_user_id,
+                        l.server,
+                        l.external_id,
+                        l.display_name,
+                        COALESCE(p.xp, 0) AS xp,
+                        COALESCE(p.rating, 1000) AS rating
+                    FROM fluxer_player_links l
+                    LEFT JOIN players p
+                    ON p.external_id = l.external_id
+                    WHERE l.fluxer_user_id=%s
+                    ORDER BY l.server ASC
+                    """,
+                    (fluxer_user_id,),
+                ).fetchall()
+
+                if not links:
+                    return None
+
+                identities = []
+
+                total_xp = 0
+                total_seconds = 0
+
+                for link in links:
+                    external_id = link["external_id"]
+
+                    session_row = conn.execute(
+                        """
+                        SELECT
+                            COALESCE(
+                                SUM(active_seconds),
+                                0
+                            ) AS active_seconds
+                        FROM game_sessions
+                        WHERE external_id=%s
+                        """,
+                        (external_id,),
+                    ).fetchone()
+
+                    active_seconds = int(
+                        session_row["active_seconds"] or 0
+                    )
+
+                    xp = int(link["xp"] or 0)
+
+                    total_xp += xp
+                    total_seconds += active_seconds
+
+                    identities.append(
+                        {
+                            "server": link["server"],
+                            "external_id": external_id,
+                            "display_name": link["display_name"],
+                            "xp": xp,
+                            "rating": int(
+                                link["rating"] or 1000
+                            ),
+                            "active_seconds": active_seconds,
+                        }
+                    )
+
+                return {
+                    "fluxer_user_id": fluxer_user_id,
+                    "xp": total_xp,
+                    "active_seconds": total_seconds,
+                    "identities": identities,
+                }
+
     def rank_for_player(self, external_id):
         with self.db.connection() as conn:
             player = conn.execute(
@@ -261,3 +343,116 @@ class LinkStore:
                 tuple(params),
             )
             return cur.fetchall()
+
+    def unified_rank_for_user(self, fluxer_user_id):
+        fluxer_user_id = str(fluxer_user_id)
+
+        with self.db.connection() as conn:
+            current = conn.execute(
+                """
+                SELECT
+                    l.fluxer_user_id,
+                    SUM(COALESCE(p.xp, 0)) AS xp
+                FROM fluxer_player_links l
+                LEFT JOIN players p
+                  ON p.external_id = l.external_id
+                WHERE l.fluxer_user_id=%s
+                GROUP BY l.fluxer_user_id
+                """,
+                (fluxer_user_id,),
+            ).fetchone()
+
+            if not current:
+                return None
+
+            xp = int(current["xp"] or 0)
+
+            rank = conn.execute(
+                """
+                WITH totals AS (
+                    SELECT
+                        l.fluxer_user_id,
+                        SUM(COALESCE(p.xp, 0)) AS xp
+                    FROM fluxer_player_links l
+                    LEFT JOIN players p
+                      ON p.external_id = l.external_id
+                    GROUP BY l.fluxer_user_id
+                )
+                SELECT
+                    1 + COUNT(*) AS rank
+                FROM totals
+                WHERE xp > %s
+                """,
+                (xp,),
+            ).fetchone()["rank"]
+
+            return {
+                "fluxer_user_id": fluxer_user_id,
+                "xp": xp,
+                "rank": int(rank),
+            }
+
+    def unified_leaderboard(self, limit=10):
+        limit = max(
+            1,
+            min(int(limit), 25),
+        )
+
+        with self.db.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    l.fluxer_user_id,
+                    SUM(COALESCE(p.xp, 0)) AS xp,
+                    COUNT(*) AS identities
+                FROM fluxer_player_links l
+                LEFT JOIN players p
+                  ON p.external_id = l.external_id
+                GROUP BY l.fluxer_user_id
+                ORDER BY
+                    xp DESC,
+                    l.fluxer_user_id ASC
+                LIMIT %s
+                """,
+                (limit,),
+            ).fetchall()
+
+            result = []
+
+            for row in rows:
+                names = conn.execute(
+                    """
+                    SELECT
+                        server,
+                        display_name
+                    FROM fluxer_player_links
+                    WHERE fluxer_user_id=%s
+                    ORDER BY server ASC
+                    """,
+                    (row["fluxer_user_id"],),
+                ).fetchall()
+
+                display_name = (
+                    names[0]["display_name"]
+                    if names
+                    else row["fluxer_user_id"]
+                )
+
+                result.append(
+                    {
+                        "fluxer_user_id":
+                            row["fluxer_user_id"],
+                        "display_name":
+                            display_name,
+                        "xp":
+                            int(row["xp"] or 0),
+                        "identities":
+                            int(row["identities"] or 0),
+                        "servers": [
+                            item["server"]
+                            for item in names
+                        ],
+                    }
+                )
+
+            return result
