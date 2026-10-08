@@ -16,6 +16,7 @@ Il monitor, il bot a comandi, il servizio news e il listener di benvenuto sono p
 - [Configurazione](#configurazione)
 - [Avvio e servizi](#avvio-e-servizi)
 - [Comandi Fluxer](#comandi-fluxer)
+- [Giocatori, ruoli, ticket e moderazione](#giocatori-ruoli-ticket-e-moderazione)
 - [XP e livelli](#xp-e-livelli)
 - [News Steam e WordPress](#news-steam-e-wordpress)
 - [Benvenuto](#benvenuto)
@@ -59,7 +60,8 @@ Il monitor, il bot a comandi, il servizio news e il listener di benvenuto sono p
 | [`config/news.yml`](config/news.yml) | Sorgenti e policy del servizio news dedicato |
 | [`database/db.py`](database/db.py) | Schema e accesso a PostgreSQL |
 | [`monitor/`](monitor/) | Query A2S/TeamSpeak, eventi, formattazione e stato |
-| [`fluxer/`](fluxer/) | Client bot, comandi, collegamenti e webhook |
+| [`fluxer/`](fluxer/) | Client bot, comandi, collegamenti, webhook, snapshot e gestione community |
+| [`tests/test_community.py`](tests/test_community.py) | Test offline con REST e database simulati |
 | [`xp/`](xp/) | Sessioni, assegnazione XP, livelli, rating e CLI |
 | [`news/`](news/) | Sorgenti, coda persistente e publisher Fluxer |
 | [`news_cli.py`](news_cli.py) | Diagnostica e ciclo news manuale |
@@ -114,7 +116,7 @@ sudo chown drvbot:drvbot .env
 sudo -u drvbot mkdir -p state
 ```
 
-Il file presente nel repository si chiama **`env.example`**, senza punto iniziale. Sostituire tutti i valori di esempio prima di avviare i processi. I valori con spazi devono essere quotati se si carica il file tramite Bash.
+Il file presente nel repository si chiama **`env.example`**, senza punto iniziale. Sostituiscre tutti i valori di esempio prima di avviare i processi. I valori con spazi devono essere quotati se si carica il file tramite Bash.
 
 ## Configurazione
 
@@ -170,7 +172,7 @@ FLUXER_TRUSTED_BOT_IDS=444444444444444444
 - `FLUXER_TRUSTED_BOT_IDS` permette ai bot indicati, ad esempio Astrokat, di richiamare i comandi. Restano applicati i filtri community/canale e i controlli admin.
 - `FLUXER_BOT_ALLOW_SELF_LINK=false` lascia il collegamento iniziale agli amministratori tramite `.bind`.
 
-Il client ricava API e Gateway dall'istanza. Per un deployment con endpoint separati, configurare`FLUXER_BOT_API_BASE` e `FLUXER_BOT_GATEWAY_URL`. Inserire il token senza il prefisso `Bot `, così è utilizzabile anche dal publisher news.
+Il client ricava API e Gateway dall'istanza. Per un deployment con endpoint separati, configurare `FLUXER_BOT_API_BASE` e `FLUXER_BOT_GATEWAY_URL`. Inserire il token senza il prefisso `Bot `, così è utilizzabile anche dal publisher news.
 
 ### News e benvenuto
 
@@ -223,11 +225,11 @@ sudo systemctl status drv-bot.service
 sudo journalctl -u drv-bot.service -f
 ```
 
-L'unità inclusa usa `drvbot`, caricare `.env`, riavviare il processo in caso di uscita e permette la scrittura in `/opt/drv-bot/state`.
+L'unità inclusa usa `drvbot`, carica `.env`, riavviare il processo in caso di uscita e permettere la scrittura in `/opt/drv-bot/state`.
 
 ### Bot, news e benvenuto con systemd
 
-Il repository contiene soltanto l'unità del monitor. Per gli altri processi si può creare unità distinte basate sul modello seguente:
+Il repository contiene soltanto l'unità del monitor. Per gli altri processi puoi creare unità distinte basate sul modello seguente:
 
 ```ini
 [Unit]
@@ -275,9 +277,15 @@ Gli esempi assumono `FLUXER_BOT_PREFIX=.`. Senza configurazione, il parser usa `
 | --- | --- |
 | `.help` | Elenco dei comandi; include quelli admin per gli utenti autorizzati |
 | `.ping` | Verifica della risposta del bot |
+| `.players [arma3\|reforger\|ts]` | Presenze nell’ultima rilevazione del monitor |
+| `.ticket open <oggetto>` / `.ticket close` / `.ticket list` | Ticket privati e cronologia |
+| `.rolesync [utente]` | Sincronizzazione immediata dei gradi, per admin |
+| `.warn <utente> <motivo>` / `.warnings <utente>` | Richiami persistenti, per staff |
+| `.kick <utente> <motivo>` / `.ban <utente> <motivo>` / `.unban <utente> <motivo>` | Moderazione con conferma, per staff |
+| `.purge <1-100>` / `.confirm <codice>` | Pulizia selettiva e conferma delle azioni |
 | `.xp` | Profilo e XP delle identità collegate |
 | `.rank` | Posizione e grado del membro collegato |
-| `.leaderboard [arma3\|reforger] [N]` | Sintassi indicata nell'help per la classifica delle identità di gioco; vedi il limite sotto |
+| `.leaderboard [arma3\|reforger] [N]` | Classifica delle identità di gioco, con filtro opzionale; da 1 a 25 risultati |
 | `.fxleaderboard [N]` | Classifica dei membri Fluxer, con XP aggregati delle identità collegate; da 1 a 25 risultati |
 | `.whoami` | ID Fluxer e identità collegate |
 | `.link <arma3\|reforger> <nome>` | Collegamento autonomo, se abilitato |
@@ -285,7 +293,7 @@ Gli esempi assumono `FLUXER_BOT_PREFIX=.`. Senza configurazione, il parser usa `
 | `.bind <fluxer_id> <arma3\|reforger> <nome>` | Collegamento di un membro, riservato agli admin |
 | `.award <arma3\|reforger> <nome> <xp> <motivo>` | Variazione manuale XP, riservata agli admin |
 
-> **Limite della versione:** il dispatcher passa gli argomenti di `.leaderboard` come lista a un metodo che si aspetta un server. Il parsing del filtro e del numero di risultati deve essere corretto. Per una classifica delle identità usa la CLI XP; per i membri collegati usa `.fxleaderboard`.
+`.leaderboard` mostra 10 risultati per impostazione predefinita. Sono supportati `.leaderboard 15`, `.leaderboard arma3` e `.leaderboard reforger 20`; il filtro accetta anche maiuscole. Il numero viene limitato tra 1 e 25, come per `.fxleaderboard`. Argomenti non validi o aggiuntivi restituiscono la sintassi del comando senza interrogare il database.
 
 Alias disponibili: `commands`/`comandi`, `profile`/`profilo`, `posizione`, `top`/`classifica`, `fxtop`/`fxclassifica`, `id`.
 
@@ -296,6 +304,7 @@ Alias disponibili: `commands`/`comandi`, `profile`/`profilo`, `posizione`, `top`
 .bind 123456789012345678 reforger Alex
 .xp
 .rank
+.leaderboard arma3 10
 .fxleaderboard 10
 .award arma3 Alex 50 Partecipazione missione ufficiale
 ```
@@ -303,6 +312,154 @@ Alias disponibili: `commands`/`comandi`, `profile`/`profilo`, `posizione`, `top`
 Il giocatore deve essere già stato rilevato dal monitor. `.award` accetta importi da **−10000 a +10000**, escluso zero; il primo intero dopo il nome viene interpretato come importo. La transazione è deduplicata tramite l'ID del messaggio e non usa il limite giornaliero degli XP automatici.
 
 Un bot fidato può inviare `.fxleaderboard 10` per richiamare la classifica. La pianificazione appartiene al bot esterno: il progetto non include uno scheduler giornaliero delle classifiche.
+
+## Giocatori, ruoli, ticket e moderazione
+
+### Giocatori online
+
+```text
+.players
+.players arma3
+.players reforger
+.players ts
+```
+
+Il comando legge `STATE_FILE` e non interroga direttamente i server. Distingue server offline, nomi A2S non disponibili e nessun giocatore rilevato. Per TeamSpeak mostra utente e canale. Una rilevazione più vecchia di `state_max_age_seconds` è segnalata come non aggiornata. I nomi sono escapati e non attivano menzioni.
+
+### Alias con barra
+
+Con `text_slash_aliases: true`, `/players`, `/xp`, `/ticket open ...` e gli altri comandi passano attraverso lo stesso dispatcher dei comandi con punto. Sono **messaggi testuali**: non registrano application commands, non gestiscono `INTERACTION_CREATE` e non offrono risposte ephemeral, pulsanti o modali. Se il client intercetta la barra e non permette di inviare il testo, usa il prefisso `.`.
+
+### Configurazione community
+
+Aggiungi o aggiorna la sezione `community` in `config/config.yml`. Mantieni la sezione `xp` esistente. Tutte le funzioni che modificano Fluxer sono inizialmente disabilitate nel file fornito.
+
+```yaml
+community:
+  text_slash_aliases: true
+  state_max_age_seconds: 120
+  log_channel_id: 'ID_CANALE_LOG_STAFF'
+  staff_role_ids:
+    - 'ID_RUOLO_STAFF'
+
+  roles:
+    enabled: false
+    interval_seconds: 300
+    level_role_ids:
+      1: 'ID_SCHEGGIA'
+      2: 'ID_FALCETTO'
+      3: 'ID_RONCOLA'
+      4: 'ID_FALCE'
+      5: 'ID_MANNAIA'
+      6: 'ID_ARATRO'
+      7: 'ID_MIETITREBBIA'
+      8: 'ID_TREBBIA_INFERNALE'
+      9: 'ID_FLAGELLO_DEI_CAMPI'
+      10: 'ID_LEGGENDA_DRV'
+
+  tickets:
+    enabled: false
+    category_id: 'ID_CATEGORIA_TICKET_PRIVATA'
+
+  moderation:
+    enabled: false
+```
+
+Sostituire i segnaposto con ID numerici quotati. In `.env`, gli operatori facoltativi sono:
+
+```dotenv
+BOT_OPERATOR_IDS=111111111111111111,222222222222222222
+```
+
+Admin, operatori e membri dei ruoli staff configurati possono usare la moderazione. `.bind`, `.award` e `.rolesync` sono riservati agli admin configurati. Non usare `@everyone` come ruolo staff. Le operazioni di moderazione, ticket e sincronizzazione manuale rifiutano gli account bot anche se presenti nell’elenco dei bot fidati.
+
+### Sincronizzazione dei gradi XP
+
+Creare prima i dieci ruoli in Fluxer e inserire i rispettivi ID. Devono avere **permessi zero**, essere non gestiti da integrazioni e trovarsi sotto il ruolo del bot. Assegnare al bot `Gestisci ruoli`, poi abilitare `roles.enabled`.
+
+Il worker usa la somma degli XP delle identità Arma 3/Reforger collegate a ogni membro. Ogni 300 secondi assegna il grado corrente e rimuove soltanto gli altri ruoli presenti nella mappa XP. Non modifica ruoli di appartenenza, staff, specializzazione o Civile. Supporta anche retrocessioni dopo variazioni manuali XP; se l’aggiunta del nuovo ruolo fallisce, non rimuove il precedente.
+
+I membri già elaborati sono conservati in `drv_role_members`, così i gradi possono essere rimossi dopo la cancellazione dell’ultimo collegamento. Gli utenti mai collegati non vengono promossi automaticamente.
+
+```text
+.rolesync
+.rolesync 123456789012345678
+```
+
+La sincronizzazione parte nel processo `bot_main.py` dopo l’autenticazione REST e non richiede un nuovo servizio. Non sono necessari eventi Gateway aggiuntivi. La mappa va mantenuta stabile: sostituire un ID non rimuove automaticamente il vecchio ruolo, che è ormai fuori dalla mappa.
+
+### Ticket privati
+
+Crea una categoria dedicata che neghi **Visualizza canale** a `@everyone` e conceda accesso soltanto allo staff previsto. Il bot verifica categoria, community e overwrite di accesso prima della creazione e verifica il canale restituito. Gli amministratori Fluxer mantengono il loro accesso amministrativo.
+
+Configurare `category_id`, gli ID staff e abilita `tickets.enabled`. Il bot richiede `Gestisci canali`, `Gestisci ruoli` per gli overwrite, `Visualizza canale`, `Invia messaggi` e `Leggi cronologia`.
+
+```text
+.ticket open Problema con il collegamento al profilo di gioco
+.ticket list
+.ticket close
+```
+
+- Un ticket attivo per richiedente, con prenotazione persistente per evitare creazioni concorrenti.
+- Il richiedente vede solo l’elenco dei propri ticket; lo staff vede i 20 più recenti.
+- La chiusura avviene nel canale ticket, da parte del richiedente o dello staff.
+- La chiusura rinomina il canale e lascia al richiedente la cronologia in sola lettura; non cancella il canale.
+- Se `FLUXER_BOT_CHANNEL_IDS` è configurato, apri i ticket da un canale autorizzato. `.ticket close` funziona anche nei canali ticket registrati, senza autorizzare lì gli altri comandi.
+- Se la creazione ha esito incerto, la prenotazione resta in verifica: il bot non crea automaticamente un altro canale.
+
+I record sono in `drv_tickets`. Lo staff può diagnosticare una prenotazione in verifica con:
+
+```sql
+SELECT id, owner_id, channel_id, status, error
+FROM drv_tickets
+WHERE status IN ('creating', 'error')
+ORDER BY id;
+```
+
+In caso di errore, verificare il canale remoto e i suoi permessi prima di correggere il record. Non rimuovere una prenotazione finché non si ha escluso che il canale sia già stato creato. Questa versione non offre ancora un comando di riconciliazione, cancellazione automatica o esportazione del transcript.
+
+### Moderazione e audit
+
+Abilitare `moderation.enabled` dopo aver configurato lo staff. Il bot necessita di `Espelli membri`, `Banna membri` o `Gestisci messaggi` secondo il comando. Le azioni restano soggette ai permessi effettivi applicati dall’API e alla gerarchia dei ruoli.
+
+```text
+.warn @utente Linguaggio non conforme al regolamento
+.warnings @utente
+.kick @utente Motivo dell'espulsione
+.ban @utente Motivo del ban
+.unban 123456789012345678 Revoca del provvedimento
+.purge 20
+.confirm CODICE_RESTITUITO_DAL_BOT
+```
+
+Richiami: registrazione locale e consultazione dei 20 più recenti; nessun DM automatico. Kick, ban, unban e purge generano una richiesta da confermare **entro due minuti, dallo stesso operatore e nello stesso canale**. Una conferma scaduta o già utilizzata non viene eseguita. Senza conferma l’azione resta pendente.
+
+Kick e ban proteggono proprietario, bot, autore del comando, admin/operatori configurati e staff. Il ruolo del destinatario deve essere inferiore sia a quello del bot sia a quello dell’operatore, salvo il controllo dell’operatore quando è proprietario.
+
+`.purge N` seleziona fino a N messaggi precedenti al comando, esclude i messaggi fissati e ne ricontrolla lo stato prima di eliminarli. Il codice di conferma è legato agli ID selezionati, non a messaggi arrivati successivamente. La cancellazione usa richieste singole; in caso di errore registra il numero di eliminazioni confermate e interrompe il flusso.
+
+L’audit persistente è in `drv_mod_actions`, con autore, destinatario, motivo, stato ed esito. `log_channel_id` abilita anche un riepilogo nel canale staff. Le richieste REST di modifica non vengono ritentate automaticamente dopo un errore: un timeout potrebbe nascondere un’operazione già applicata. I comandi non implementano ancora timeout temporanei o filtri automatici antispam.
+
+### Installazione dell’aggiornamento
+
+Copia i file aggiornati in `/opt/drv-bot`, preservando `.env`, `state/` e le impostazioni locali del YAML. In particolare aggiorna `bot_main.py`, `fluxer/bot_client.py`, `fluxer/bot_commands.py` e aggiungi `fluxer/players.py`, `fluxer/community.py`, `fluxer/community_store.py`.
+
+```bash
+cd /opt/drv-bot
+sudo -u drvbot ./venv/bin/python -m pip install -r requirements.txt
+sudo systemctl restart drv-fluxer-bot
+sudo journalctl -u drv-fluxer-bot -n 100 --no-pager
+```
+
+Le nuove tabelle vengono create all’avvio senza rimuovere i dati esistenti. I moduli community non richiedono nuove dipendenze. Per il primo collaudo usare `.players`, poi configurare e abilitare una funzione alla volta. Verifica l’accesso a un ticket anche con un utente esterno allo staff.
+
+I test offline si eseguono dalla root del progetto:
+
+```bash
+./venv/bin/python -m unittest discover -s tests -v
+```
+
+Coprono il comportamento dei comandi con REST e database simulati. Non sostituiscono il collaudo di schema PostgreSQL, API e permessi nell’istanza Fluxer installata.
 
 ## XP e livelli
 
@@ -340,7 +497,7 @@ Le identità A2S sono costruite con server e nome normalizzato, ad esempio `arma
 | 9 | Flagello dei Campi | 7700 |
 | 10 | Leggenda DRV | 10000 |
 
-Le soglie sono definite in [`xp/levels.py`](xp/levels.py). Con soli XP di gioco e senza variazioni manuali, 10000 XP equivalgono teoricamente a **500 ore accreditate**. Il grado dipende dagli XP, non da un controllo diretto delle ore, e non assegna automaticamente un ruolo Fluxer.
+Le soglie sono definite in [`xp/levels.py`](xp/levels.py). Con soli XP di gioco e senza variazioni manuali, 10000 XP equivalgono teoricamente a **500 ore accreditate**. Il grado dipende dagli XP, non da un controllo diretto delle ore, ; l’assegnazione del ruolo Fluxer è disponibile abilitando `community.roles`.
 
 Il modulo rating mantiene un punteggio separato: iniziale **1000**, minimo **0**, massimo **3000**. Questa versione non lo modifica automaticamente in base alla presenza o ai risultati delle partite.
 
@@ -386,14 +543,14 @@ Dopo aver caricato `.env`:
 
 ### Ripubblicare una notizia
 
-Con `.env` già caricato, arresta il servizio news e individua l'articolo:
+Con `.env` già caricato, arrestare il servizio news e individua l'articolo:
 
 ```bash
 sudo systemctl stop drv-news
 psql "$DATABASE_URL" -c "SELECT id, title, published_at, should_post, posted_at FROM news_items ORDER BY id DESC LIMIT 20;"
 ```
 
-Apri `psql "$DATABASE_URL"` e sostituisci `123` con l'ID verificato:
+Aprire `psql "$DATABASE_URL"` e sostituire `123` con l'ID verificato:
 
 ```sql
 UPDATE news_items
@@ -402,14 +559,14 @@ WHERE id = 123
 RETURNING id, title, published_at;
 ```
 
-Poi esegui un ciclo e riavvia il servizio:
+Poi eseguire un ciclo e riavviare il servizio:
 
 ```bash
 ./venv/bin/python news_cli.py run-once
 sudo systemctl start drv-news
 ```
 
-Questa operazione invia **un nuovo messaggio** e non aggiorna il precedente. Rimane applicato `max_age_hours`: un articolo oltre 72 ore viene scartato di nuovo. Per pubblicare deliberatamente un articolo più vecchio puoi impostare temporaneamente `max_age_hours: 0`, verificando prima tutta la coda pendente e ripristinando poi il valore originale.
+Questa operazione invia **un nuovo messaggio** e non aggiorna il precedente. Rimane applicato `max_age_hours`: un articolo oltre 72 ore viene scartato di nuovo. Per pubblicare deliberatamente un articolo più vecchio si può impostare temporaneamente `max_age_hours: 0`, verificando prima tutta la coda pendente e ripristinando poi il valore originale.
 
 Il modulo [`news/rss.py`](news/rss.py) rimane nel monitor per l'ingestione dei feed di `config/config.yml`; il servizio Steam/WordPress e la pubblicazione sono gestiti da `news_main.py`.
 
@@ -427,10 +584,10 @@ In questa versione il testo è nella funzione `message_for()` di [`welcome_main.
 
 ### Controlli dopo l'avvio
 
-1. Verifica che lo stato dei server sia coerente con la loro raggiungibilità.
-2. Controlla `state/drv-state.json` e il messaggio webhook, inclusi i nomi disponibili via A2S.
-3. In Fluxer invia `.ping`, poi collega un'identità già rilevata con `.bind`.
-4. Verifica `.xp`, `.rank` e `.fxleaderboard` con almeno un membro collegato.
+1. Verificare che lo stato dei server sia coerente con la loro raggiungibilità.
+2. Controllare `state/drv-state.json` e il messaggio webhook, inclusi i nomi disponibili via A2S.
+3. In Fluxer inviare `.ping`, poi collega un'identità già rilevata con `.bind`.
+4. Verificare `.xp`, `.rank` e `.fxleaderboard` con almeno un membro collegato.
 5. Controlla news e benvenuto dai rispettivi log; il primo fetch delle news può non pubblicare nulla per il bootstrap.
 
 ### CLI XP
@@ -458,7 +615,7 @@ cd /opt/drv-bot
 sudo -u drvbot ./venv/bin/python -m pip install -r requirements.txt
 ```
 
-Dopo aggiornamenti di codice o configurazione, riavvia i processi interessati. Conserva backup di PostgreSQL, `.env` e `state/`; per una copia coerente del database SQLite arresta prima il listener di benvenuto.
+Dopo aggiornamenti di codice o configurazione, riavviare i processi interessati. Conservare backup di PostgreSQL, `.env` e `state/`; per una copia coerente del database SQLite arrestare prima il listener di benvenuto.
 
 ### Problemi frequenti
 
@@ -482,10 +639,8 @@ Non pubblicare `.env`, token, password, URL webhook privati o database runtime. 
 
 Questa documentazione descrive il codice disponibile, senza considerare concluse le funzionalità soltanto previste:
 
-- Il parsing degli argomenti di `.leaderboard` richiede la correzione descritta nella sezione comandi.
-- `.players`, comandi slash, sincronizzazione automatica dei ruoli, ticket e moderazione non sono implementati nel dispatcher attuale.
-- `BOT_OPERATOR_IDS` compare in `env.example`, ma il codice attuale non lo usa per autorizzare i comandi; gli admin sono definiti da `FLUXER_BOT_ADMIN_IDS`.
+- I comandi slash **nativi** non sono implementati: gli alias `/comando` sono normali messaggi e non compaiono nel menu dei comandi registrati. La roadmap ufficiale Fluxer del 5 ottobre 2026 indica le interazioni native come ancora in sviluppo: [Roadmap 2026](https://fluxer.app/blog/roadmap-2026).
+- `BOT_OPERATOR_IDS` abilita gli operatori per ticket e moderazione. `.bind`, `.award` e `.rolesync` restano riservati a `FLUXER_BOT_ADMIN_IDS`.
 - Il testo di benvenuto è ancora incorporato nello script.
-- Il monitor registra le transizioni e le presenze; non salva un evento `SERVER_STATE` a ogni ciclo.
 - Le unità systemd aggiuntive mostrate sopra sono modelli di installazione e non file già inclusi nel repository.
 - La documentazione è verificata rispetto ai sorgenti; la connessione ai server, a PostgreSQL e a Fluxer va collaudata nell'ambiente di destinazione.

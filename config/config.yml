@@ -24,3 +24,23 @@ news:
 
   # Add only feeds that you have verified and want to publish.
   sources: []
+# Community commands. Fill IDs before enabling actions on Fluxer.
+community:
+  text_slash_aliases: true  # /players as a normal message; not a native slash command
+  state_max_age_seconds: 120
+  log_channel_id: ''
+  staff_role_ids: [1549916277160542208]
+
+  roles:
+    enabled: false
+    interval_seconds: 300
+    # Existing, non-managed roles with zero permissions, below the bot's role.
+    # Keys match xp/levels.py. All ten distinct IDs are required.
+    level_role_ids: {}
+
+  tickets:
+    enabled: false
+    category_id: ''
+
+  moderation:
+    enabled: false

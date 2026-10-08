@@ -4,6 +4,7 @@ import re
 
 from xp.levels import level_for_xp, level_name_for_xp
 from fluxer.link_store import LinkStore
+from fluxer.players import players_text
 
 
 log = logging.getLogger("drv-fluxer-bot")
@@ -30,11 +31,14 @@ def _clean_reason(value):
 
 
 class BotCommands:
-    def __init__(self, database, xp_engine):
+    def __init__(self, database, xp_engine, config=None):
         self.db = database
         self.xp = xp_engine
         self.links = LinkStore(database)
         self.links.initialize()
+        self.community = None
+        self.community_config = (config or {}).get("community") or {}
+        self.allow_text_slash = bool(self.community_config.get("text_slash_aliases", True))
 
         self.prefix = os.getenv(
             "FLUXER_BOT_PREFIX",
@@ -68,6 +72,8 @@ class BotCommands:
             "`.link <arma3|reforger> <nome>` — collega il profilo di gioco",
             "`.unlink <arma3|reforger>` — rimuove un collegamento",
             "`.ping` — test del bot",
+            "`.players [arma3|reforger|ts]` — ultima presenza rilevata",
+            "`.ticket open <oggetto>` / `.ticket close` / `.ticket list`",
         ]
 
         if admin:
@@ -76,9 +82,18 @@ class BotCommands:
                 "**Admin**",
                 "`.bind <fluxer_id> <arma3|reforger> <nome>`",
                 "`.award <arma3|reforger> <nome> <xp> <motivo>`",
+                "`.rolesync [utente]` — sincronizza i gradi XP",
             ]
 
-        return "\n".join(lines)
+        lines += ["", "**Staff (se abilitato)**",
+                  "`.warn <utente> <motivo>` / `.warnings <utente>`",
+                  "`.kick <utente> <motivo>` / `.ban <utente> <motivo>`",
+                  "`.unban <utente> <motivo>` / `.purge <1-100>`",
+                  "`.confirm <codice>` — conferma una richiesta entro 2 minuti"]
+        if self.allow_text_slash:
+            lines.append("Gli alias `/comando` sono messaggi testuali, non slash nativi.")
+
+        return "\n".join(lines).replace("`.", f"`{self.prefix}")
 
     def profile_text(self, user_id):
             profile = self.links.profile_for_user(
@@ -488,13 +503,16 @@ class BotCommands:
     def handle(self, message):
         content = str(message.get("content") or "").strip()
 
-        if not content.startswith(self.prefix):
+        active_prefix = self.prefix
+        if self.allow_text_slash and content.startswith("/"):
+            active_prefix = "/"
+        if not content.startswith(active_prefix):
             return None
 
         author = message.get("author") or {}
         author_id = str(author.get("id") or "")
 
-        raw = content[len(self.prefix):].strip()
+        raw = content[len(active_prefix):].strip()
 
         if not raw:
             return None
@@ -502,6 +520,18 @@ class BotCommands:
         parts = raw.split()
         command = parts[0].casefold()
         args = parts[1:]
+
+        if command == "players":
+            return players_text(
+                os.getenv("STATE_FILE", "/opt/drv-bot/state/drv-state.json"),
+                args, self.prefix,
+                max_age=max(30, int(self.community_config.get("state_max_age_seconds", 120))),
+            )
+
+        if command in {"ticket", "rolesync", "warn", "warnings", "kick", "ban", "unban", "purge", "confirm"}:
+            if self.community is None:
+                return "Modulo community non inizializzato."
+            return self.community.handle(message, command, args)
 
         if command in {"help", "commands", "comandi"}:
             return self.help_text(
@@ -522,8 +552,36 @@ class BotCommands:
             )
 
         if command in {"leaderboard", "top", "classifica"}:
+            usage = (
+                f"Uso: `{self.prefix}leaderboard [arma3|reforger] [N]`\n"
+                f"Esempi: `{self.prefix}leaderboard`, "
+                f"`{self.prefix}leaderboard 10`, "
+                f"`{self.prefix}leaderboard arma3 10`"
+            )
+            server = None
+            limit = 10
+
+            if args:
+                if args[0].casefold() in {"arma3", "reforger"}:
+                    server = args[0].casefold()
+                    limit_args = args[1:]
+                else:
+                    limit_args = args
+
+                if len(limit_args) > 1:
+                    return usage
+
+                if limit_args:
+                    try:
+                        limit = int(limit_args[0])
+                    except ValueError:
+                        return usage
+
+            limit = max(1, min(limit, 25))
+
             return self.leaderboard_text(
-                args
+                server=server,
+                limit=limit,
             )
 
         if command in {

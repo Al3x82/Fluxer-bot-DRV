@@ -8,6 +8,7 @@ import yaml
 from database.db import Database
 from fluxer.bot_client import FluxerBotClient
 from fluxer.bot_commands import BotCommands
+from fluxer.community import CommunityService
 from xp.engine import XPEngine
 
 
@@ -58,17 +59,22 @@ def main():
     commands = BotCommands(
         db,
         xp,
+        config,
     )
 
     client = FluxerBotClient(
         commands
     )
+    commands.community = CommunityService(db, client, commands, config)
 
     log.info(
         "Avvio DRV Fluxer Bot"
     )
 
-    client.run_forever()
+    try:
+        client.run_forever()
+    finally:
+        commands.community.stop()
 
 
 if __name__ == "__main__":

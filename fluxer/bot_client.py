@@ -13,6 +13,12 @@ import websocket
 log = logging.getLogger("drv-fluxer-bot")
 
 
+class FluxerAPIError(RuntimeError):
+    def __init__(self, status_code, detail):
+        self.status_code = status_code
+        super().__init__(f"Fluxer HTTP {status_code}: {detail}")
+
+
 def _env_int(name, default):
     try:
         return int(os.getenv(name, str(default)))
@@ -115,6 +121,7 @@ class FluxerBotClient:
         )
 
         self.http = requests.Session()
+        self._http_lock = threading.Lock()
         self.http.headers.update(
             {
                 "Authorization":
@@ -178,17 +185,21 @@ class FluxerBotClient:
             + "/"
             + path.lstrip("/")
         )
+        # Do not replay a mutation after an ambiguous server/transport failure.
+        if method.upper() != "GET":
+            attempts = 1
 
         for attempt in range(
             1,
             attempts + 1,
         ):
-            response = self.http.request(
-                method,
-                url,
-                json=json_body,
-                timeout=timeout,
-            )
+            with self._http_lock:
+                response = self.http.request(
+                    method,
+                    url,
+                    json=json_body,
+                    timeout=timeout,
+                )
 
             if response.status_code == 429:
                 retry_after = 1.0
@@ -242,11 +253,7 @@ class FluxerBotClient:
                 continue
 
             if response.status_code >= 300:
-                raise RuntimeError(
-                    f"Fluxer HTTP "
-                    f"{response.status_code}: "
-                    f"{response.text[:1000]}"
-                )
+                raise FluxerAPIError(response.status_code, response.text[:1000])
 
             if not response.content:
                 return None
@@ -292,7 +299,8 @@ class FluxerBotClient:
     ):
         payload = {
             "content":
-                str(content)[:4000]
+                str(content)[:4000],
+            "allowed_mentions": {"parse": []},
         }
 
         if reply_to:
@@ -471,7 +479,15 @@ class FluxerBotClient:
             and channel_id
             not in self.allowed_channels
         ):
-            return False
+            # An owner can close a registered ticket even outside command channels.
+            content = str(message.get("content") or "").strip()
+            prefixes = [self.commands.prefix]
+            if self.commands.allow_text_slash:
+                prefixes.append("/")
+            closing = any(content.startswith(prefix) and content[len(prefix):].casefold().split() == ["ticket", "close"] for prefix in prefixes)
+            community = self.commands.community
+            if not closing or community is None or not community.store.ticket(guild_id, channel_id):
+                return False
 
         return True
 
@@ -484,11 +500,11 @@ class FluxerBotClient:
         ):
             return
 
-        response = (
-            self.commands.handle(
-                message
-            )
-        )
+        try:
+            response = self.commands.handle(message)
+        except Exception:
+            log.exception("Errore esecuzione comando Fluxer")
+            response = "⚠️ Comando non completato. Verifica i log del bot."
 
         if not response:
             return
@@ -640,6 +656,8 @@ class FluxerBotClient:
         self.validate_config()
 
         self.test_rest()
+        if self.commands.community is not None:
+            self.commands.community.start()
 
         backoff = 2
 
@@ -664,6 +682,8 @@ class FluxerBotClient:
                 )
             except KeyboardInterrupt:
                 self._heartbeat_stop.set()
+                if self.commands.community is not None:
+                    self.commands.community.stop()
                 raise
             except Exception:
                 log.exception(
