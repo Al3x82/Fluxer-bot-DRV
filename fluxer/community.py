@@ -6,6 +6,7 @@ import secrets
 import threading
 
 from fluxer.community_store import CommunityStore
+from fluxer.roster import RosterService
 from fluxer.players import safe_text
 from xp.levels import level_for_xp
 
@@ -47,6 +48,7 @@ class CommunityService:
         self._stop = threading.Event()
         self._role_lock = threading.Lock()
         self._thread = None
+        self.roster = RosterService(self, database)
 
     def api(self, method, path, body=None):
         return self.client.api_request(method, path, json_body=body)
@@ -251,6 +253,7 @@ class CommunityService:
             self._role_lock.release()
 
     def start(self):
+        self.roster.start()
         if not self.role_cfg.get("enabled", False) or self._thread:
             return
         def worker():
@@ -264,6 +267,7 @@ class CommunityService:
         self._thread.start()
 
     def stop(self):
+        self.roster.stop()
         self._stop.set()
 
     def moderation(self, message, command, args):
@@ -356,6 +360,8 @@ class CommunityService:
 
     def handle(self, message, command, args):
         try:
+            if command in {"roster", "mission"}:
+                return self.roster.handle(message, command, args)
             if command == "ticket":
                 return self.ticket_command(message, args)
             if command == "rolesync":

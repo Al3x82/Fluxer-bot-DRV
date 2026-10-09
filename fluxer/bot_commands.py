@@ -86,6 +86,9 @@ class BotCommands:
             ]
 
         lines += ["", "**Staff (se abilitato)**",
+                  "`.roster sync` / `.roster refresh @utente` — schede roster",
+                  "`.roster bind @utente <gioco> <nome>` / `.roster unbind @utente <gioco>`",
+                  "`.mission` — registro missioni, eventi e sticker",
                   "`.warn <utente> <motivo>` / `.warnings <utente>`",
                   "`.kick <utente> <motivo>` / `.ban <utente> <motivo>`",
                   "`.unban <utente> <motivo>` / `.purge <1-100>`",
@@ -528,7 +531,7 @@ class BotCommands:
                 max_age=max(30, int(self.community_config.get("state_max_age_seconds", 120))),
             )
 
-        if command in {"ticket", "rolesync", "warn", "warnings", "kick", "ban", "unban", "purge", "confirm"}:
+        if command in {"roster", "mission", "ticket", "rolesync", "warn", "warnings", "kick", "ban", "unban", "purge", "confirm"}:
             if self.community is None:
                 return "Modulo community non inizializzato."
             return self.community.handle(message, command, args)
@@ -605,6 +608,9 @@ class BotCommands:
             return self.fxleaderboard_text(
                 limit=limit
             )
+
+        if command in {"link", "unlink"} and (self.community_config.get("roster") or {}).get("enabled", False):
+            return "Roster attivo: collegamenti gestiti esclusivamente dallo staff."
 
         if command == "link":
             return self.link_self(

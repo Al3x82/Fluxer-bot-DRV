@@ -31,6 +31,11 @@ community:
   log_channel_id: ''
   staff_role_ids: [1549916277160542208]
 
+  roster:
+    enabled: true
+    channel_id: '1558133798686687232'
+    interval_seconds: 43200
+
   roles:
     enabled: false
     interval_seconds: 300

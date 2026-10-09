@@ -644,3 +644,168 @@ Questa documentazione descrive il codice disponibile, senza considerare concluse
 - Il testo di benvenuto è ancora incorporato nello script.
 - Le unità systemd aggiuntive mostrate sopra sono modelli di installazione e non file già inclusi nel repository.
 - La documentazione è verificata rispetto ai sorgenti; la connessione ai server, a PostgreSQL e a Fluxer va collaudata nell'ambiente di destinazione.
+
+## Roster membri, missioni ed eventi
+
+Il roster pubblica **una scheda per ID Fluxer bindato**, con le identità di gioco
+aggregate, grado, XP, tempo di gioco, rating per gioco, classifica, numero di
+missioni completate e distintivi. Non inserisce utenti privi di bind o bot.
+
+### Attivazione e aggiornamento di una installazione esistente
+
+Questa versione aggiunge `fluxer/roster.py`, `fluxer/roster_store.py` e
+`tests/test_roster.py`; aggiorna `fluxer/community.py`, `fluxer/bot_commands.py`,
+`config/config.yml` e questo README. **Non estrarre l'intero archivio sopra
+l'installazione attiva:** conserva `.env`, configurazione personale e tutto
+`state/`, incluso `welcome.sqlite3`. Il roster usa PostgreSQL, non quel file SQLite.
+Non sono richieste nuove dipendenze.
+
+1. Fai un backup del database e dei file che stai per aggiornare.
+2. Ferma soltanto il bot comandi: `sudo systemctl stop drv-fluxer-bot`.
+3. Copia i quattro file Python applicativi elencati sopra nella directory
+   `fluxer/` dell'installazione. Copia facoltativamente test e README.
+4. Integra questa sezione **dentro la chiave `community:` già esistente** di
+   `config/config.yml`, senza creare una seconda chiave `community`:
+
+```yaml
+  roster:
+    enabled: true
+    channel_id: 'ID_CANALE_ROSTER'
+    interval_seconds: 43200
+```
+
+Imposta `community.staff_role_ids` con gli ID dei ruoli autorizzati; sono
+riconosciuti anche gli amministratori già configurati e `BOT_OPERATOR_IDS`.
+Mantieni gli ID YAML tra apici. `FLUXER_BOT_GUILD_ID` deve identificare la stessa
+community del canale. Il bot deve poter visualizzare il canale, inviare messaggi,
+leggere la cronologia e incorporare link/immagini. Ai membri puoi lasciare il
+canale in sola lettura. I comandi vanno eseguiti in un canale già consentito da
+`FLUXER_BOT_CHANNEL_IDS`; non è necessario accettare comandi nel roster.
+
+5. Avvia e controlla:
+
+```bash
+sudo systemctl start drv-fluxer-bot
+sudo journalctl -u drv-fluxer-bot -n 100 --no-pager
+```
+
+Le nuove tabelle `drv_roster_messages`, `drv_roster_events`, `drv_roster_awards`
+e `drv_roster_audit` vengono create automaticamente quando il roster è abilitato.
+In configurazione distribuita il modulo è **disabilitato** finché non inserisci gli ID.
+
+### Sincronizzazione e ordine
+
+- Primo ciclo all'avvio del bot; cicli successivi ogni 43.200 secondi (12 ore).
+  Riavviare il servizio avvia un nuovo ciclo, non un invio duplicato.
+- `.roster sync` anticipa un aggiornamento, senza cambiare il timer periodico.
+- Le registrazioni staff vengono salvate immediatamente; la pubblicazione
+  attende il ciclo successivo, salvo comando manuale.
+- Gli ID messaggio sono conservati in PostgreSQL. Le schede esistenti vengono
+  modificate con PATCH; il bot **non ordina, sposta, cancella/ripubblica per
+  cambiare posizione**, né interpreta l'ordine deciso dallo staff.
+- Uno spostamento manuale che conserva canale e ID messaggio non richiede
+  modifiche al bot. Questa release non implementa uno strumento di spostamento.
+- Un messaggio accertato come cancellato viene ricreato con un nuovo ID.
+  Errori 403, timeout o errori server non autorizzano la ricreazione.
+- Dopo la rimozione dell'ultimo bind, il ciclo completo elimina la scheda;
+  missioni, eventi e audit restano conservati per ID Fluxer.
+- Un utente non più presente nella community viene saltato; l'eventuale scheda
+  rimane finché lo staff non rimuove i bind.
+- Non cambiare il canale configurato come metodo per riordinare: il bot non
+  migra né elimina le schede nel vecchio canale.
+
+### Comandi staff
+
+Tutte le operazioni roster/mission sono riservate a utenti umani autorizzati,
+anche se altri bot sono abilitati ad altri comandi. Con roster attivo i comandi
+self-service `.link` e `.unlink` sono disabilitati; `.bind` admin rimane disponibile.
+
+| Comando | Funzione |
+| --- | --- |
+| `.roster bind @utente arma3 Nome giocatore` | Collega un giocatore già rilevato dal monitor |
+| `.roster bind @utente reforger Nome giocatore` | Collega la seconda identità alla stessa scheda |
+| `.roster unbind @utente arma3` | Rimuove un collegamento senza eliminare lo storico |
+| `.roster sync` | Aggiorna tutte le schede e rimuove quelle senza bind |
+| `.roster refresh @utente` | Aggiorna una scheda bindata |
+| `.mission create <codice> <mission\|event> <arma3\|reforger\|community> <titolo>` | Registra una missione o un evento |
+| `.mission title <codice> <titolo>` | Corregge il titolo senza perdere le assegnazioni |
+| `.mission sticker <codice> <URL_HTTPS>` | Associa l'immagine del distintivo alla missione/evento |
+| `.mission sticker <codice> -` | Rimuove l'immagine, mantenendo registrazione e titolo |
+| `.mission complete <codice> @utente ...` | Assegna completamento/distintivo agli utenti bindati |
+| `.mission revoke <codice> @utente ...` | Revoca un completamento o una partecipazione |
+| `.mission list [pagina]` | Elenca il catalogo, dieci voci per pagina |
+| `.mission history @utente [pagina]` | Elenca le registrazioni del membro |
+
+Le menzioni possono essere sostituite da ID Fluxer numerici. Titoli senza
+virgolette, massimo 180 caratteri; codici univoci nella community, massimo 48
+caratteri tra lettere minuscole, cifre, trattino e underscore. Per ripetizioni
+della stessa missione usa codici diversi, ad esempio `iron-20261008`.
+
+Esempio (sostituisci la menzione con quella reale):
+
+```text
+.mission create iron-20261008 mission arma3 Operazione Iron Valley
+.mission sticker iron-20261008 https://TUO-CDN/iron-valley.png
+.mission complete iron-20261008 @Alex @Mario
+.mission create anniversario-2026 event community Anniversario DRV
+.mission complete anniversario-2026 @Alex
+.roster sync
+```
+
+Solo il tipo `mission` incrementa «Missioni completate». Il tipo `event` assegna
+un distintivo di partecipazione. Ripetere `complete` per la stessa coppia
+missione/utente non incrementa il totale: è protetta da una chiave primaria.
+Registrazioni e revoche conservano lo staff responsabile e l'orario di esecuzione
+nell'audit; `awarded_at` è l'orario di registrazione, non una data storica dichiarata.
+Non vengono inferiti completamenti da ore, XP o presenza sul server.
+
+### Sticker affiancati al nome
+
+La scheda usa l'**immagine dello sticker in `embed.author.icon_url`**, accanto al
+nome missione/evento (`embed.author.name`). Non invia uno sticker nativo separato:
+in questo modo la coppia immagine/nome è modificabile nello stesso messaggio.
+Gli asset grafici saranno creati in seguito. Finché non è assegnato un URL,
+compare comunque il nome della missione/evento.
+
+Usa un URL HTTPS diretto e stabile, raggiungibile dal sistema multimediale della
+tua istanza Fluxer. Non usare percorsi locali o link firmati in scadenza. Il bot
+non scarica file da tali URL. La resa finale delle icone deve essere verificata
+sulla tua versione Fluxer; il pacchetto non è stato collegato alla tua istanza.
+
+Fluxer documenta fino a dieci embed per messaggio: vengono mostrati gli **ultimi
+10 distintivi**. Il contatore include tutte le missioni e `.mission history`
+permette allo staff di consultare l'intero registro. Un avviso nella scheda segnala
+quando il numero dei distintivi supera quelli visualizzati.
+Riferimento API consultato: https://fluxerapp-fluxer.mintlify.app/resources/messages
+(documentazione indicizzata; l'indirizzo potrebbe essere stato spostato).
+
+### Recupero di un invio incerto
+
+Un blocco PostgreSQL impedisce a due cicli/processi di pubblicare insieme. Prima
+di POST viene salvata una prenotazione: se il server riceve il messaggio ma il
+bot perde la risposta, la scheda rimane in verifica e non viene reinviata.
+
+```text
+.roster pending
+.roster recover @utente ID_MESSAGGIO_ESISTENTE
+.roster sync
+```
+
+`recover` accetta soltanto una scheda dello stesso utente, nello stesso canale,
+con autore il bot. Se dopo aver verificato il canale lo staff accerta che il
+messaggio **non esiste**, può sbloccare la creazione con:
+
+```text
+.roster recover @utente absent
+.roster sync
+```
+
+Non usare `absent` senza controllare: annulla la prenotazione e permette un nuovo
+invio. Gli errori delle singole schede sono registrati nei log; il ciclo continua
+per gli altri membri. Nessuna autorizzazione viene dedotta da un nickname.
+
+### Verifica locale e prova sulla propria istanza
+
+```bash
+python3 -m unittest discover -s tests -v
+```
