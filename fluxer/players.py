@@ -45,7 +45,7 @@ def players_text(path, args, prefix=".", max_age=120):
             if len(users) > 30:
                 lines.append(f"… altri {len(users) - 30} utenti.")
         elif not data.get("player_query_ok"):
-            lines.append(f"🟢 Online · giocatori: `{data.get('players', 'N/D')}` · nomi A2S non disponibili.")
+            lines.append(f"🟢 Online · giocatori: `{data.get('players', 'N/D')}` · nomi non disponibili.")
         else:
             players = data.get("player_names") or []
             lines.append(f"🟢 Online · giocatori dichiarati: `{data.get('players', len(players))}`")

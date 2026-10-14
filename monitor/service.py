@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from monitor.a2s import check_a2s
+from monitor.reforger_rcon import enrich_reforger
 from monitor.teamspeak import check_teamspeak
 
 
@@ -108,12 +109,12 @@ def format_arma(name, result):
 
         elif players:
             lines.append(
-                "   👤 Nomi non restituiti da A2S_PLAYER"
+                "   👤 Nomi giocatori non restituiti"
             )
 
     elif players:
         lines.append(
-            "   ⚠️ Nomi giocatori non disponibili (A2S_PLAYER)"
+            "   ⚠️ Nomi giocatori non disponibili"
         )
 
     return "\n".join(lines)
@@ -333,9 +334,14 @@ class Monitor:
                 ),
                 env_int(
                     "REFORGER_A2S_PORT",
-                    2001,
+                    17777,
                 ),
             )
+
+            enrich_reforger(results["REFORGER"])
+            if results["REFORGER"].get("online") and not results["REFORGER"].get("player_query_ok"):
+                log.warning("REFORGER: nomi non disponibili (%s)",
+                            results["REFORGER"].get("player_query_error"))
 
         if env_bool(
             "TS_ENABLED",
@@ -450,7 +456,7 @@ class Monitor:
                 "server": server_name,
                 "player_name": player_name,
                 "normalized_name": normalized,
-                "source": "a2s",
+                "source": current.get("player_source", "a2s"),
                 "details": (
                     details_by_name.get(
                         normalized,
@@ -492,7 +498,7 @@ class Monitor:
                 "server": server_name,
                 "player_name": player_name,
                 "normalized_name": normalized,
-                "source": "a2s",
+                "source": current.get("player_source", "a2s"),
             }
 
             self.bus.emit(

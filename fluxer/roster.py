@@ -29,7 +29,7 @@ def badge_url(value):
 def render_card(user, profile_text, awards):
     counts = {game: sum(a['kind'] == 'mission' and a['game'] == game for a in awards)
               for game in ('arma3', 'reforger', 'community')}
-    content = (f'📋 **Roster DRV · <@{user}>**\n' + profile_text.replace("@", "＠")
+    content = (f'# 📋 **Roster DRV · <@{user}>**\n\n' + profile_text.replace("@", "＠")
                + f"\n\n🎯 **Missioni completate: {sum(counts.values())}**"
                + f"\nArma 3: {counts['arma3']} · Reforger: {counts['reforger']}"
                + (f" · Community: {counts['community']}" if counts['community'] else ''))
@@ -39,16 +39,30 @@ def render_card(user, profile_text, awards):
     # Ten embeds per message; keep every completion in PostgreSQL.
     embeds = []
     for award in awards[-10:]:
-        author = {'name': award['title'][:180]}
-        if award.get('sticker_url'):
-            author['icon_url'] = award['sticker_url']
-        embeds.append({'author': author,
-                       'description': ('Missione completata' if award['kind'] == 'mission' else 'Evento')
-                                      + ' · ' + award['game'], 'color': 12756275})
+        embed = {
+            "title": award["title"][:180],
+            "description": (
+                "Missione completata"
+                if award["kind"] == "mission"
+                else "Evento"
+            ) + " · " + award["game"],
+            "color": 12756275,
+        }
+
+        if award.get("sticker_url"):
+            embed["image"] = {"url": award["sticker_url"]}
+
+        embeds.append(embed)
+
     if not awards:
         content += '\n\n🎖️ Nessuna missione/evento registrato.'
     elif len(awards) > 10:
         content += f'\n\n🎖️ Mostrati gli ultimi 10 distintivi su {len(awards)}; registro completo: `.mission history {user}`.'
+
+    divider = "## ---------- 🍺 DRV 🍺 ----------\n"
+
+    content = divider + "\n\n" + content
+    
     return {'content': content, 'embeds': embeds, 'allowed_mentions': {'parse': []}}
 
 

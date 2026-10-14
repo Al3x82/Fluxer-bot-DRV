@@ -157,7 +157,7 @@ class XPEngine:
                 "player_query_ok"
             ):
                 log.warning(
-                    "%s: A2S_PLAYER "
+                    "%s: elenco giocatori "
                     "non disponibile, "
                     "sessioni invariate",
                     server,

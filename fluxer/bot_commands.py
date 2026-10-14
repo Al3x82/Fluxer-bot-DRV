@@ -156,8 +156,7 @@ class BotCommands:
                 )
 
             lines = [
-                "🏅 **Profilo DRV**",
-                "",
+                "## 🏅 **Profilo DRV**",
                 f"Grado: **{rank_name}**",
                 f"XP totali: `{total_xp}`",
                 (
@@ -192,8 +191,8 @@ class BotCommands:
                 ) // 60
 
                 lines.append(
-                    f"🎮 **{item['server']} — "
-                    f"{item['display_name']}**"
+                    f"## 🎮 **{item['server']} — "
+                    f"## {item['display_name']}**"
                 )
 
                 lines.append(

@@ -39,7 +39,7 @@ class PlayersTests(unittest.TestCase):
     def save(self): self.path.write_text(json.dumps(self.state))
     def test_all_and_mentions(self):
         text=players_text(self.path,[])
-        self.assertIn('Mario',text); self.assertIn('nomi A2S non disponibili',text); self.assertNotIn('@everyone',text)
+        self.assertIn('Mario',text); self.assertIn('nomi non disponibili',text); self.assertNotIn('@everyone',text)
     def test_filter(self):
         text=players_text(self.path,['ARMA3']); self.assertIn('Alex',text); self.assertNotIn('REFORGER',text)
     def test_stale(self):
