@@ -484,6 +484,13 @@ class FluxerBotClient:
             prefixes = [self.commands.prefix]
             if self.commands.allow_text_slash:
                 prefixes.append("/")
+            war_channel = os.getenv("WAR_ROOM_CHANNEL_ID", "").strip()
+            if war_channel and channel_id == war_channel and any(
+                content.startswith(prefix) and content[len(prefix):].split()
+                and content[len(prefix):].split()[0].casefold() == "war"
+                for prefix in prefixes
+            ):
+                return True
             closing = any(content.startswith(prefix) and content[len(prefix):].casefold().split() == ["ticket", "close"] for prefix in prefixes)
             community = self.commands.community
             if not closing or community is None or not community.store.ticket(guild_id, channel_id):
@@ -703,3 +710,4 @@ class FluxerBotClient:
                 backoff * 2,
                 30,
             )
+

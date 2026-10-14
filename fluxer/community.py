@@ -7,6 +7,7 @@ import threading
 
 from fluxer.community_store import CommunityStore
 from fluxer.roster import RosterService
+from fluxer.war_room import WarRoom
 from fluxer.players import safe_text
 from xp.levels import level_for_xp
 
@@ -49,6 +50,7 @@ class CommunityService:
         self._role_lock = threading.Lock()
         self._thread = None
         self.roster = RosterService(self, database)
+        self.war = WarRoom(self, database)
 
     def api(self, method, path, body=None):
         return self.client.api_request(method, path, json_body=body)
@@ -254,6 +256,7 @@ class CommunityService:
 
     def start(self):
         self.roster.start()
+        self.war.start()
         if not self.role_cfg.get("enabled", False) or self._thread:
             return
         def worker():
@@ -268,6 +271,7 @@ class CommunityService:
 
     def stop(self):
         self.roster.stop()
+        self.war.stop()
         self._stop.set()
 
     def moderation(self, message, command, args):
@@ -360,6 +364,8 @@ class CommunityService:
 
     def handle(self, message, command, args):
         try:
+            if command == "war":
+                return self.war.handle(message, args)
             if command in {"roster", "mission"}:
                 return self.roster.handle(message, command, args)
             if command == "ticket":
@@ -377,3 +383,4 @@ class CommunityService:
         except Exception:
             log.exception("Comando community %s fallito", command)
             return "⚠️ Operazione non completata. Verifica permessi, configurazione e log del bot prima di riprovare."
+
