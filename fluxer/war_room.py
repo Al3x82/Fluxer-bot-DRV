@@ -62,8 +62,6 @@ def apply(current, args, actor, staff):
     if action not in PUBLIC and not staff:
         raise ValueError('Operazione riservata agli organizzatori.')
     if action == 'crea':
-        if m and m['status'] not in CLOSED:
-            raise ValueError('Esiste già una missione attiva.')
         if not a:
             raise ValueError('Uso: .war crea "Titolo"')
         m = dict(title=' '.join(a), status='preparazione', squads={}, objectives=[], reserves=[])
@@ -141,22 +139,67 @@ def apply(current, args, actor, staff):
     return m
 
 
-HELP = '''**War Room — modalità mista**
-`.war mostra` / `.war storico` / `.war mostra ID`
-`.war partecipa Alpha Medico` / `.war riserva` / `.war lascia`
+HELP = '''**War Room — più operazioni, modalità mista**
+`.war crea "Titolo"` — crea una nuova operazione e restituisce il suo ID.
+`.war lista [pagina]` — operazioni attive; `.war storico [pagina]` — tutte.
+`.war 2 mostra` (anche `.war mostra 2`)
+`.war 2 partecipa Alpha Medico` / `.war 2 riserva` / `.war 2 lascia`
 **Organizzatori**
-`.war crea "Titolo"`
-`.war titolo <testo>` / `.war briefing <testo>`
-`.war gioco arma3|reforger` / `.war data 2026-10-17 21:30`
-`.war squadra crea Alpha 4`
-`.war ruolo aggiungi Alpha "Fuciliere 1"`
-`.war obiettivo aggiungi <testo>`
-`.war obiettivo 1 completato` (anche: "da fare", "in corso", fallito)
-`.war assegna @utente Alpha Medico` / `.war rimuovi @utente`
-`.war apri` / `.war blocca` / `.war sblocca` / `.war avvia`
-`.war termina <esito>` / `.war annulla <motivo>`
-`.war collega ID_MESSAGGIO` — recupera una pubblicazione dall'esito incerto.
-Nomi con spazi tra virgolette; ruoli ripetuti: "Fuciliere 1", "Fuciliere 2".'''
+`.war 2 titolo <testo>` / `.war 2 briefing <testo>`
+`.war 2 gioco arma3|reforger` / `.war 2 data 2026-10-17 21:30`
+`.war 2 squadra crea Alpha 4`
+`.war 2 ruolo aggiungi Alpha "Fuciliere 1"`
+`.war 2 obiettivo aggiungi <testo>`
+`.war 2 obiettivo 1 completato` (anche: "da fare", "in corso", fallito)
+`.war 2 assegna @utente Alpha Medico` / `.war 2 rimuovi @utente`
+`.war 2 apri` / `.war 2 blocca` / `.war 2 sblocca` / `.war 2 avvia`
+`.war 2 termina <esito>` / `.war 2 annulla <motivo>`
+`.war 2 collega ID_MESSAGGIO` — recupera un invio incerto.
+Sostituisci 2 con l'ID dell'operazione. Con una sola operazione attiva puoi ometterlo.
+Nomi con spazi tra virgolette. Un posto per persona in ciascuna operazione.'''
+
+
+def parse_args(raw):
+    args = shlex.split(raw)
+    mission_id = None
+    if args and args[0].isdecimal():
+        mission_id = int(args.pop(0))
+    if not args:
+        args = ['mostra'] if mission_id is not None else ['aiuto']
+    args[0] = args[0].casefold()
+    if args[0] == 'mostra' and len(args) == 2 and mission_id is None:
+        if not args[1].isdecimal():
+            raise ValueError('Uso: .war mostra ID')
+        mission_id = int(args.pop())
+    if mission_id is not None and (mission_id < 1 or mission_id > 9223372036854775807):
+        raise ValueError('ID operazione non valido.')
+    if mission_id is not None and args[0] in {'crea', 'lista', 'storico', 'aiuto'}:
+        raise ValueError('Questo comando non richiede un ID operazione.')
+    if args[0] == 'mostra' and len(args) != 1:
+        raise ValueError('Uso: .war ID mostra')
+    return mission_id, args
+
+
+def select_mission(conn, guild, mission_id, action):
+    if action == 'crea':
+        return None
+    if mission_id is not None:
+        row = conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s AND id=%s',
+                           (guild, mission_id)).fetchone()
+        if not row:
+            raise ValueError('Operazione non trovata nella community.')
+        return row
+    rows = conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s AND NOT closed ORDER BY id LIMIT 2',
+                        (guild,)).fetchall()
+    if len(rows) > 1:
+        raise ValueError('Più operazioni attive: usa .war lista e poi .war ID comando.')
+    if rows:
+        return rows[0]
+    if action == 'mostra':
+        return conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s ORDER BY id DESC LIMIT 1',
+                            (guild,)).fetchone()
+    raise ValueError('Nessuna operazione attiva. Specifica un ID per recuperare una scheda archiviata.')
+
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS drv_war_missions (
@@ -165,7 +208,9 @@ CREATE TABLE IF NOT EXISTS drv_war_missions (
  message_id TEXT, publishing BOOLEAN NOT NULL DEFAULT FALSE,
  dirty BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS drv_war_active ON drv_war_missions(guild) WHERE NOT closed;
+-- Upgrade from single-operation mode; existing rows and message IDs are preserved.
+DROP INDEX IF EXISTS drv_war_active;
+CREATE INDEX IF NOT EXISTS drv_war_open ON drv_war_missions(guild, id) WHERE NOT closed;
 CREATE TABLE IF NOT EXISTS drv_war_audit (
  message_id TEXT PRIMARY KEY, mission_id BIGINT NOT NULL REFERENCES drv_war_missions(id),
  actor TEXT NOT NULL, command TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now()
@@ -210,21 +255,37 @@ class WarRoom:
         if channel != self.channel:
             raise ValueError('Usa i comandi nel canale War Room configurato.')
         raw = str(message.get('content') or '').split(maxsplit=1)
-        args = shlex.split(raw[1]) if len(raw) > 1 else []
-        action = args[0].casefold() if args else 'aiuto'
+        mission_id, args = parse_args(raw[1] if len(raw) > 1 else '')
+        action = args[0]
         if action == 'aiuto':
             return HELP.replace('.war', self.c.commands.prefix + 'war')
-        staff = self.c.is_staff(actor) if action not in PUBLIC | {'mostra', 'storico'} else False
+        staff = self.c.is_staff(actor) if action not in PUBLIC | {'mostra', 'storico', 'lista'} else False
         with self.db.connection() as conn:
             conn.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('drv-war:' + self.c.guild,))
-            if action == 'storico':
-                rows = conn.execute('SELECT id,data FROM drv_war_missions WHERE guild=%s ORDER BY id DESC LIMIT 15', (self.c.guild,)).fetchall()
-                return '\n'.join(f"#{r['id']} — {clean(r['data']['title'])[:100]} ({r['data']['status']})" for r in rows) or 'Nessuna operazione.'
-            row = conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s ORDER BY id DESC LIMIT 1', (self.c.guild,)).fetchone()
+            if action in {'storico', 'lista'}:
+                if len(args) > 2 or (len(args) == 2 and not args[1].isdecimal()):
+                    raise ValueError('Uso: .war lista [pagina] / .war storico [pagina]')
+                page = int(args[1]) if len(args) == 2 else 1
+                if not 1 <= page <= 1000000:
+                    raise ValueError('Pagina non valida.')
+                active_filter = ' AND NOT closed' if action == 'lista' else ''
+                rows = conn.execute('SELECT id,data FROM drv_war_missions WHERE guild=%s' + active_filter +
+                                    ' ORDER BY id DESC LIMIT 16 OFFSET %s', (self.c.guild, (page - 1) * 15)).fetchall()
+                lines = [f"**War Room — {action}, pagina {page}**"]
+                lines += [f"#{r['id']} — {clean(r['data']['title'])[:100]} ({r['data']['status']})" for r in rows[:15]]
+                if not rows:
+                    lines.append('Nessuna operazione in questa pagina.')
+                if len(rows) > 15:
+                    lines.append(f'Continua: {self.c.commands.prefix}war {action} {page + 1}')
+                return '\n'.join(lines)
+            mid = str(message.get('id') or '')
+            # Check before resolving an implicit target: replay must not hit another mission.
+            if action != 'mostra' and mid and conn.execute(
+                    'SELECT 1 FROM drv_war_audit WHERE message_id=%s', (mid,)).fetchone():
+                return 'Comando già registrato.'
+            row = select_mission(conn, self.c.guild, mission_id, action)
             if action == 'mostra':
-                if len(args) == 2:
-                    row = conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s AND id=%s', (self.c.guild, int(args[1]))).fetchone()
-                return render(row['data']) if row else 'Nessuna operazione.'
+                return (render(row['data']) + f"\nOperazione #{row['id']}") if row else 'Nessuna operazione.'
             mid = str(message.get('id') or '')
             if not mid:
                 raise ValueError('ID messaggio mancante.')
@@ -235,7 +296,7 @@ class WarRoom:
                     raise ValueError('Uso staff: .war collega ID_MESSAGGIO')
                 remote = self.c.api('GET', f"/channels/{row['channel']}/messages/{args[1]}")
                 marker = f"Operazione #{row['id']}"
-                if str((remote.get('author') or {}).get('id')) != self.c.client.bot_user_id or marker not in remote.get('content', ''):
+                if str((remote.get('author') or {}).get('id')) != self.c.client.bot_user_id or marker not in remote.get('content', '').splitlines():
                     raise ValueError('Il messaggio non appartiene a questa operazione e al bot.')
                 conn.execute('UPDATE drv_war_missions SET message_id=%s,publishing=FALSE,dirty=TRUE WHERE id=%s', (args[1], row['id']))
             else:
@@ -256,8 +317,8 @@ class WarRoom:
             self.sync()
         except Exception:
             log.exception('Dati War Room salvati, pubblicazione fallita')
-            return '✅ Dati salvati. ⚠️ Riepilogo non aggiornato: verifica i log; .war mostra visualizza i dati correnti.'
-        return '✅ War Room aggiornata.'
+            return f"✅ Operazione #{row['id']} salvata. ⚠️ Uno o più riepiloghi non aggiornati: verifica i log; .war {row['id']} mostra visualizza i dati correnti."
+        return f"✅ Operazione #{row['id']} aggiornata."
 
     def sync(self):
         if not self.channel:
@@ -266,33 +327,41 @@ class WarRoom:
             conn.execute('SELECT pg_advisory_lock(hashtext(%s))', ('drv-war:' + self.c.guild,))
             try:
                 rows = conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s AND dirty ORDER BY id', (self.c.guild,)).fetchall()
+                failures = []
                 for row in rows:
-                    body = {'content': render(row['data']) + f"\nOperazione #{row['id']}", 'allowed_mentions': {'parse': []}}
-                    path = f"/channels/{row['channel']}/messages"
-                    if row['message_id']:
-                        try:
-                            self.c.api('PATCH', path + '/' + row['message_id'], body)
-                        except Exception as exc:
-                            if getattr(exc, 'status_code', None) != 404:
-                                raise
-                            conn.execute('UPDATE drv_war_missions SET message_id=NULL,publishing=FALSE WHERE id=%s', (row['id'],))
-                            conn.commit()
-                            continue
-                    else:
-                        if row['publishing']:
-                            raise RuntimeError(f"Operazione #{row['id']}: invio incerto, recuperare con .war collega ID_MESSAGGIO")
-                        conn.execute('UPDATE drv_war_missions SET publishing=TRUE WHERE id=%s', (row['id'],))
-                        conn.commit()
-                        try:
-                            sent = self.c.api('POST', path, body)
-                        except Exception as exc:
-                            if 400 <= getattr(exc, 'status_code', 0) < 500:
-                                conn.execute('UPDATE drv_war_missions SET publishing=FALSE WHERE id=%s', (row['id'],))
+                    try:
+                        body = {'content': render(row['data']) + f"\nOperazione #{row['id']}", 'allowed_mentions': {'parse': []}}
+                        path = f"/channels/{row['channel']}/messages"
+                        if row['message_id']:
+                            try:
+                                self.c.api('PATCH', path + '/' + row['message_id'], body)
+                            except Exception as exc:
+                                if getattr(exc, 'status_code', None) != 404:
+                                    raise
+                                conn.execute('UPDATE drv_war_missions SET message_id=NULL,publishing=FALSE WHERE id=%s', (row['id'],))
                                 conn.commit()
-                            raise
-                        conn.execute('UPDATE drv_war_missions SET message_id=%s,publishing=FALSE WHERE id=%s', (str(sent['id']), row['id']))
-                    conn.execute('UPDATE drv_war_missions SET dirty=FALSE WHERE id=%s', (row['id'],))
-                    conn.commit()
+                                continue
+                        else:
+                            if row['publishing']:
+                                raise RuntimeError(f"Operazione #{row['id']}: invio incerto, recuperare con .war {row['id']} collega ID_MESSAGGIO")
+                            conn.execute('UPDATE drv_war_missions SET publishing=TRUE WHERE id=%s', (row['id'],))
+                            conn.commit()
+                            try:
+                                sent = self.c.api('POST', path, body)
+                            except Exception as exc:
+                                if 400 <= getattr(exc, 'status_code', 0) < 500:
+                                    conn.execute('UPDATE drv_war_missions SET publishing=FALSE WHERE id=%s', (row['id'],))
+                                    conn.commit()
+                                raise
+                            conn.execute('UPDATE drv_war_missions SET message_id=%s,publishing=FALSE WHERE id=%s', (str(sent['id']), row['id']))
+                        conn.execute('UPDATE drv_war_missions SET dirty=FALSE WHERE id=%s', (row['id'],))
+                        conn.commit()
+                    except Exception:
+                        conn.rollback()
+                        failures.append(row['id'])
+                        log.exception('Pubblicazione operazione #%s fallita', row['id'])
+                if failures:
+                    raise RuntimeError(f'Riepiloghi non aggiornati: {failures}')
             finally:
                 conn.rollback()
                 conn.execute('SELECT pg_advisory_unlock(hashtext(%s))', ('drv-war:' + self.c.guild,))

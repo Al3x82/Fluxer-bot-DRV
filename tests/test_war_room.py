@@ -76,5 +76,65 @@ class PlanningTests(unittest.TestCase):
                 w.handle({'author': {'id': '1', 'bot': True}}, [])
 
 
+class MultiMissionTests(unittest.TestCase):
+    def test_parse_and_legacy_alias(self):
+        from fluxer.war_room import parse_args
+        self.assertEqual(parse_args('2 partecipa Alpha "Fuciliere 1"'), (2, ['partecipa', 'Alpha', 'Fuciliere 1']))
+        self.assertEqual(parse_args('mostra 2'), (2, ['mostra']))
+        self.assertEqual(parse_args('2'), (2, ['mostra']))
+        for command in ['0 mostra', '2 crea Test', '2 mostra 3']:
+            with self.assertRaises(ValueError):
+                parse_args(command)
+
+    def test_ambiguous_target_refused(self):
+        from fluxer.war_room import select_mission
+        conn = Mock()
+        conn.execute.return_value.fetchall.return_value = [{'id': 2}, {'id': 3}]
+        with self.assertRaisesRegex(ValueError, 'Più operazioni'):
+            select_mission(conn, 'guild', None, 'blocca')
+        conn.execute.return_value.fetchall.return_value = [{'id': 2}]
+        self.assertEqual(select_mission(conn, 'guild', None, 'blocca')['id'], 2)
+
+    def test_explicit_target_scoped_to_guild(self):
+        from fluxer.war_room import select_mission
+        conn = Mock()
+        conn.execute.return_value.fetchone.return_value = None
+        with self.assertRaisesRegex(ValueError, 'non trovata'):
+            select_mission(conn, 'guild', 99, 'mostra')
+        self.assertEqual(conn.execute.call_args.args[1], ('guild', 99))
+
+    def test_parallel_missions_independent(self):
+        one = apply(None, ['crea', 'Uno'], '1', True)
+        two = apply(one, ['crea', 'Due'], '1', True)
+        for args in [['squadra', 'crea', 'Alpha', '1'], ['ruolo', 'aggiungi', 'Alpha', 'Medico'], ['apri'], ['partecipa', 'Alpha', 'Medico']]:
+            one = apply(one, args, '1', True)
+            two = apply(two, args, '1', True)
+        one = apply(one, ['blocca'], '1', True)
+        self.assertEqual(two['status'], 'iscrizioni aperte')
+        self.assertEqual(two['squads']['Alpha']['slots']['Medico'], '1')
+        two = apply(two, ['lascia'], '1', False)
+        self.assertEqual(one['squads']['Alpha']['slots']['Medico'], '1')
+
+    def test_failed_board_does_not_block_next(self):
+        c, db = Mock(), MagicMock()
+        c.guild = 'guild'
+        with patch.dict('os.environ', {'WAR_ROOM_CHANNEL_ID': '123'}):
+            w = WarRoom(c, db)
+        conn = db.connection.return_value.__enter__.return_value
+        data = apply(None, ['crea', 'Test'], '1', True)
+        conn.execute.return_value.fetchall.return_value = [
+            dict(id=2, data=data, channel='123', message_id=None, publishing=True),
+            dict(id=3, data=data, channel='123', message_id='333', publishing=False)]
+        with self.assertLogs('drv-war', level='ERROR'):
+            with self.assertRaises(RuntimeError):
+                w.sync()
+        c.api.assert_called_once()
+        self.assertEqual(c.api.call_args.args[:2], ('PATCH', '/channels/123/messages/333'))
+
+    def test_schema_upgrade_removes_single_active_constraint(self):
+        from fluxer.war_room import SCHEMA
+        self.assertIn('DROP INDEX IF EXISTS drv_war_active', SCHEMA)
+        self.assertNotIn('CREATE UNIQUE INDEX', SCHEMA)
+
 if __name__ == '__main__':
     unittest.main()
