@@ -26,6 +26,9 @@ def target(value):
 
 
 def render(m):
+    if m.get('kind') == 'training':
+        from fluxer.training import render_training
+        return render_training(m)
     lines = [f"## 🎯 {clean(m['title'])}", f"**{m['status']}** · {clean(m.get('game', 'Da definire'))}",
              f"📅 {clean(m.get('date', 'Da definire'))} · Europe/Rome",
              f"**Briefing:** {clean(m.get('briefing', 'Da compilare'))}", '**Obiettivi**']
@@ -34,7 +37,12 @@ def render(m):
     for squad, data in m['squads'].items():
         lines.append(f'\n**{clean(squad)}** ({data["capacity"]} posti)')
         for role, uid in data['slots'].items():
-            lines.append(f"• {clean(role)} — " + (f'<@{uid}>' if uid else 'disponibile'))
+            requirement = data.get('requirements', {}).get(role)
+            mode = data.get('requirement_modes', {}).get(role, 'obbligatoria')
+            suffix = f' · Qualifica {mode}: {clean(requirement)}' if requirement else ''
+            if data.get('waivers', {}).get(role, {}).get('uid') == uid and uid:
+                suffix += ' · deroga staff'
+            lines.append(f"• {clean(role)} — " + (f'<@{uid}>' if uid else 'disponibile') + suffix)
     lines.append('\n**Riserve:** ' + (', '.join(f'<@{u}>' for u in m['reserves']) or 'nessuna'))
     if m.get('notice'):
         lines.append('\n' + clean(m['notice']))
@@ -48,13 +56,57 @@ def remove_user(m, uid):
         for role, assigned in data['slots'].items():
             if assigned == uid:
                 data['slots'][role] = None
+                data.get('waivers', {}).pop(role, None)
     if uid in m['reserves']:
         m['reserves'].remove(uid)
 
 
-def apply(current, args, actor, staff):
+def qualification_catalog(config):
+    raw = (config.get('war_room') or {}).get('qualification_role_ids') or {}
+    if not isinstance(raw, dict):
+        raise ValueError('qualification_role_ids deve essere una mappa nome: ID ruolo.')
+    result = {}
+    for name, role_id in raw.items():
+        name, role_id = str(name).strip(), str(role_id).strip()
+        if not name or name.casefold() == 'nessuno' or not role_id.isdecimal() or int(role_id) <= 0:
+            raise ValueError('Nome qualifica o ID ruolo non valido nella configurazione.')
+        if name.casefold() in {n.casefold() for n in result} or role_id in result.values():
+            raise ValueError('Qualifiche duplicate per nome o ID nella configurazione.')
+        result[name] = role_id
+    return result
+
+
+class MissingQualification(ValueError):
+    pass
+
+
+def require_qualification(name, uid, qualifications, member_lookup):
+    role_id = qualifications.get(name)
+    if not role_id:
+        raise ValueError(f'Qualifica {clean(name)} non configurata: contatta lo staff.')
+    if member_lookup is None:
+        raise ValueError('Impossibile verificare la qualifica: iscrizione non salvata.')
+    try:
+        member = member_lookup(uid)
+        roles = member['roles']
+        if not isinstance(roles, list):
+            raise ValueError('Risposta ruoli non valida')
+    except Exception as exc:
+        raise ValueError('Impossibile verificare la qualifica su Fluxer. Riprova più tardi; modifica non salvata.') from exc
+    if (member.get('user') or {}).get('bot'):
+        raise ValueError('Non puoi assegnare un bot.')
+    if role_id not in {str(role) for role in roles}:
+        raise MissingQualification(f'Utente {uid}: manca la qualifica {clean(name)} richiesta per questo posto. Contatta lo staff per l’addestramento.')
+
+
+def apply(current, args, actor, staff, qualifications=None, member_lookup=None, default_mode='obbligatoria'):
     """Pure transition: invalid operations never change the original state."""
+    qualifications = qualifications or {}
+    if current and current.get('kind') == 'training':
+        raise ValueError('Questa è una sessione: usa .training ID comando.')
     m = copy.deepcopy(current)
+    if m and m.get('notice', '').startswith('⚠️'):
+        m.pop('notice')
     if not args:
         raise ValueError('Usa .war aiuto.')
     action, *a = args
@@ -89,6 +141,32 @@ def apply(current, args, actor, staff):
             if data is None or a[2] in data['slots'] or len(data['slots']) >= data['capacity']:
                 raise ValueError('Squadra assente, ruolo duplicato o capienza raggiunta.')
             data['slots'][a[2]] = None
+        elif action == 'ruolo' and len(a) in {4, 5} and a[0] == 'requisito':
+            squad, role, requested = a[1:4]
+            mode = a[4] if len(a) == 5 else default_mode
+            if mode not in {'consigliata', 'obbligatoria'}:
+                raise ValueError('Modalità: consigliata oppure obbligatoria.')
+            data = m['squads'].get(squad)
+            if data is None or role not in data['slots']:
+                raise ValueError('Squadra o ruolo inesistente; usa .war mostra.')
+            requirements = data.setdefault('requirements', {})
+            if requested.casefold() == 'nessuno':
+                requirements.pop(role, None)
+                data.get('requirement_modes', {}).pop(role, None)
+            else:
+                name = next((n for n in qualifications if n.casefold() == requested.casefold()), None)
+                if name is None:
+                    raise ValueError('Qualifica sconosciuta: usa .war qualifiche.')
+                if data['slots'][role]:
+                    try:
+                        require_qualification(name, data['slots'][role], qualifications, member_lookup)
+                    except MissingQualification:
+                        if mode == 'obbligatoria':
+                            raise
+                        m['notice'] = f'⚠️ Qualifica consigliata {name} mancante per utente {data["slots"][role]}.'
+                requirements[role] = name
+                data.setdefault('requirement_modes', {})[role] = mode
+            data.get('waivers', {}).pop(role, None)
         elif action == 'obiettivo' and len(a) >= 2:
             if a[0] == 'aggiungi':
                 m['objectives'].append(dict(text=' '.join(a[1:]), status='da fare'))
@@ -98,19 +176,36 @@ def apply(current, args, actor, staff):
                 if not 0 <= i < len(m['objectives']) or status not in {'da fare', 'in corso', 'completato', 'fallito'}:
                     raise ValueError('Numero o stato obiettivo non valido.')
                 m['objectives'][i]['status'] = status
-        elif action in {'partecipa', 'assegna'}:
-            if len(a) != (3 if action == 'assegna' else 2):
+        elif action in {'partecipa', 'assegna', 'deroga'}:
+            if (action == 'deroga' and len(a) < 4) or (action != 'deroga' and len(a) != (3 if action == 'assegna' else 2)):
                 raise ValueError('Uso: .war partecipa Squadra Ruolo / .war assegna @utente Squadra Ruolo')
-            uid = target(a.pop(0)) if action == 'assegna' else actor
-            squad, role = a
+            uid = target(a.pop(0)) if action in {'assegna', 'deroga'} else actor
+            squad, role = a[:2]
+            reason = ' '.join(a[2:]).strip() if action == 'deroga' else ''
+            if action == 'deroga' and (not reason or len(reason) > 200):
+                raise ValueError('La deroga richiede una motivazione di massimo 200 caratteri.')
             data = m['squads'].get(squad)
             if data is None or role not in data['slots']:
                 raise ValueError('Squadra o ruolo inesistente; usa .war mostra.')
             if data['slots'][role] not in {None, uid}:
                 raise ValueError('Posto occupato: sposta o rimuovi prima il giocatore presente.')
+            requirement = data.get('requirements', {}).get(role)
+            warning = ''
+            if requirement and action != 'deroga':
+                try:
+                    require_qualification(requirement, uid, qualifications, member_lookup)
+                except MissingQualification:
+                    if data.get('requirement_modes', {}).get(role, 'obbligatoria') == 'obbligatoria':
+                        raise
+                    warning = f'⚠️ Iscrizione accettata: manca la qualifica consigliata {requirement} per utente {uid}.'
             remove_user(m, uid)
             data['slots'][role] = uid
-            if action == 'assegna':
+            if action == 'deroga':
+                data.setdefault('waivers', {})[role] = dict(uid=uid, actor=actor, reason=reason)
+                m['notice'] = f'Deroga staff {actor} per utente {uid}: {reason}'
+            elif warning:
+                m['notice'] = warning
+            elif action == 'assegna':
                 m['notice'] = f'Ultima assegnazione staff: utente {uid} → {squad}, {role}.'
         elif action == 'riserva' and not a:
             remove_user(m, actor)
@@ -142,20 +237,24 @@ def apply(current, args, actor, staff):
 HELP = '''**War Room — più operazioni, modalità mista**
 `.war crea "Titolo"` — crea una nuova operazione e restituisce il suo ID.
 `.war lista [pagina]` — operazioni attive; `.war storico [pagina]` — tutte.
-`.war 2 mostra` (anche `.war mostra 2`)
-`.war 2 partecipa Alpha Medico` / `.war 2 riserva` / `.war 2 lascia`
+`.war ID mostra` (anche `.war mostra ID`)
+`.war ID partecipa Alpha Medico` / `.war ID riserva` / `.war ID lascia`
 **Organizzatori**
-`.war 2 titolo <testo>` / `.war 2 briefing <testo>`
-`.war 2 gioco arma3|reforger` / `.war 2 data 2026-10-17 21:30`
-`.war 2 squadra crea Alpha 4`
-`.war 2 ruolo aggiungi Alpha "Fuciliere 1"`
-`.war 2 obiettivo aggiungi <testo>`
-`.war 2 obiettivo 1 completato` (anche: "da fare", "in corso", fallito)
-`.war 2 assegna @utente Alpha Medico` / `.war 2 rimuovi @utente`
-`.war 2 apri` / `.war 2 blocca` / `.war 2 sblocca` / `.war 2 avvia`
-`.war 2 termina <esito>` / `.war 2 annulla <motivo>`
-`.war 2 collega ID_MESSAGGIO` — recupera un invio incerto.
-Sostituisci 2 con l'ID dell'operazione. Con una sola operazione attiva puoi ometterlo.
+`.war ID titolo <testo>` / `.war ID briefing <testo>`
+`.war ID gioco arma3|reforger` / `.war ID data 2026-10-17 21:30`
+`.war ID squadra crea Alpha 4`
+`.war ID ruolo aggiungi Alpha "Fuciliere 1"`
+`.war qualifiche` — elenco qualifiche configurate.
+`.war ID ruolo requisito Alpha Medico "Medico" [consigliata|obbligatoria]`
+`.war ID ruolo requisito Alpha Medico nessuno` — rimuove il requisito.
+`.war ID obiettivo aggiungi <testo>`
+`.war ID obiettivo 1 completato` (anche: "da fare", "in corso", fallito)
+`.war ID deroga @utente Alpha Medico "Motivo"` — assegna in deroga, solo staff.
+`.war ID assegna @utente Alpha Medico` / `.war ID rimuovi @utente`
+`.war ID apri` / `.war ID blocca` / `.war ID sblocca` / `.war ID avvia`
+`.war ID termina <esito>` / `.war ID annulla <motivo>`
+`.war ID collega ID_MESSAGGIO` — recupera un invio incerto.
+Sostituisci ID con l'ID dell'operazione. Con una sola operazione attiva puoi ometterlo.
 Nomi con spazi tra virgolette. Un posto per persona in ciascuna operazione.'''
 
 
@@ -173,7 +272,7 @@ def parse_args(raw):
         mission_id = int(args.pop())
     if mission_id is not None and (mission_id < 1 or mission_id > 9223372036854775807):
         raise ValueError('ID operazione non valido.')
-    if mission_id is not None and args[0] in {'crea', 'lista', 'storico', 'aiuto'}:
+    if mission_id is not None and args[0] in {'crea', 'lista', 'storico', 'aiuto', 'qualifiche'}:
         raise ValueError('Questo comando non richiede un ID operazione.')
     if args[0] == 'mostra' and len(args) != 1:
         raise ValueError('Uso: .war ID mostra')
@@ -188,15 +287,17 @@ def select_mission(conn, guild, mission_id, action):
                            (guild, mission_id)).fetchone()
         if not row:
             raise ValueError('Operazione non trovata nella community.')
+        if row['data'].get('kind') == 'training':
+            raise ValueError('Questa è una sessione: usa .training ID comando.')
         return row
-    rows = conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s AND NOT closed ORDER BY id LIMIT 2',
+    rows = conn.execute("SELECT * FROM drv_war_missions WHERE guild=%s AND NOT closed AND COALESCE(data->>'kind','mission') <> 'training' ORDER BY id LIMIT 2",
                         (guild,)).fetchall()
     if len(rows) > 1:
         raise ValueError('Più operazioni attive: usa .war lista e poi .war ID comando.')
     if rows:
         return rows[0]
     if action == 'mostra':
-        return conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s ORDER BY id DESC LIMIT 1',
+        return conn.execute("SELECT * FROM drv_war_missions WHERE guild=%s AND COALESCE(data->>'kind','mission') <> 'training' ORDER BY id DESC LIMIT 1",
                             (guild,)).fetchone()
     raise ValueError('Nessuna operazione attiva. Specifica un ID per recuperare una scheda archiviata.')
 
@@ -222,6 +323,12 @@ class WarRoom:
     def __init__(self, community, db):
         self.c, self.db = community, db
         self.channel = os.getenv('WAR_ROOM_CHANNEL_ID', '').strip()
+        self.qualifications = qualification_catalog(community.cfg)
+        self.default_mode = (community.cfg.get('war_room') or {}).get('default_requirement_mode', 'consigliata')
+        if self.default_mode not in {'consigliata', 'obbligatoria'}:
+            raise ValueError('default_requirement_mode: consigliata oppure obbligatoria.')
+        if self.c.guild in self.qualifications.values():
+            raise ValueError('Una qualifica non può usare il ruolo everyone.')
         self.stop_event = threading.Event()
         self.thread = None
         if self.channel:
@@ -259,6 +366,11 @@ class WarRoom:
         action = args[0]
         if action == 'aiuto':
             return HELP.replace('.war', self.c.commands.prefix + 'war')
+        if action == 'qualifiche':
+            if len(args) != 1:
+                raise ValueError('Uso: .war qualifiche')
+            return '**Qualifiche configurate**\n' + ('\n'.join(
+                f'• {clean(name)}' for name in self.qualifications) or 'Nessuna qualifica configurata.')
         staff = self.c.is_staff(actor) if action not in PUBLIC | {'mostra', 'storico', 'lista'} else False
         with self.db.connection() as conn:
             conn.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('drv-war:' + self.c.guild,))
@@ -269,7 +381,7 @@ class WarRoom:
                 if not 1 <= page <= 1000000:
                     raise ValueError('Pagina non valida.')
                 active_filter = ' AND NOT closed' if action == 'lista' else ''
-                rows = conn.execute('SELECT id,data FROM drv_war_missions WHERE guild=%s' + active_filter +
+                rows = conn.execute("SELECT id,data FROM drv_war_missions WHERE guild=%s AND COALESCE(data->>'kind','mission') <> 'training'" + active_filter +
                                     ' ORDER BY id DESC LIMIT 16 OFFSET %s', (self.c.guild, (page - 1) * 15)).fetchall()
                 lines = [f"**War Room — {action}, pagina {page}**"]
                 lines += [f"#{r['id']} — {clean(r['data']['title'])[:100]} ({r['data']['status']})" for r in rows[:15]]
@@ -300,11 +412,12 @@ class WarRoom:
                     raise ValueError('Il messaggio non appartiene a questa operazione e al bot.')
                 conn.execute('UPDATE drv_war_missions SET message_id=%s,publishing=FALSE,dirty=TRUE WHERE id=%s', (args[1], row['id']))
             else:
-                if action == 'assegna' and staff and len(args) >= 2:
+                if action in {'assegna', 'deroga'} and staff and len(args) >= 2:
                     member = self.c.member(target(args[1]))
                     if (member.get('user') or {}).get('bot'):
                         raise ValueError('Non puoi assegnare un bot.')
-                data = apply(row['data'] if row else None, args, actor, staff)
+                data = apply(row['data'] if row else None, args, actor, staff,
+                             self.qualifications, self.c.member, self.default_mode)
                 if action == 'crea':
                     row = conn.execute('INSERT INTO drv_war_missions(guild,channel,data) VALUES (%s,%s,%s::jsonb) RETURNING *',
                                        (self.c.guild, self.channel, json.dumps(data))).fetchone()
@@ -318,7 +431,9 @@ class WarRoom:
         except Exception:
             log.exception('Dati War Room salvati, pubblicazione fallita')
             return f"✅ Operazione #{row['id']} salvata. ⚠️ Uno o più riepiloghi non aggiornati: verifica i log; .war {row['id']} mostra visualizza i dati correnti."
-        return f"✅ Operazione #{row['id']} aggiornata."
+        notice = data.get("notice", "") if action != "collega" else ""
+        warning = "\n" + clean(notice) if notice.startswith("⚠️") else ""
+        return f"✅ Operazione #{row['id']} aggiornata." + warning
 
     def sync(self):
         if not self.channel:
@@ -365,3 +480,4 @@ class WarRoom:
             finally:
                 conn.rollback()
                 conn.execute('SELECT pg_advisory_unlock(hashtext(%s))', ('drv-war:' + self.c.guild,))
+

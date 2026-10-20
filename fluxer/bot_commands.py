@@ -73,6 +73,8 @@ class BotCommands:
             "`.unlink <arma3|reforger>` — rimuove un collegamento",
             "`.ping` — test del bot",
             "`.war aiuto` — missioni, squadre e iscrizioni",
+            "`.training aiuto` — corsi, sessioni, valutazioni e qualifiche",
+            "`.qualifiche [@utente]` — qualifiche attuali",
             "`.players [arma3|reforger|ts]` — ultima presenza rilevata",
             "`.ticket open <oggetto>` / `.ticket close` / `.ticket list`",
         ]
@@ -531,7 +533,7 @@ class BotCommands:
                 max_age=max(30, int(self.community_config.get("state_max_age_seconds", 120))),
             )
 
-        if command in {"war", "roster", "mission", "ticket", "rolesync", "warn", "warnings", "kick", "ban", "unban", "purge", "confirm"}:
+        if command in {"corso", "training", "qualifiche", "war", "roster", "mission", "ticket", "rolesync", "warn", "warnings", "kick", "ban", "unban", "purge", "confirm"}:
             if self.community is None:
                 return "Modulo community non inizializzato."
             return self.community.handle(message, command, args)
@@ -643,4 +645,5 @@ class BotCommands:
             )
 
         return None
+
 

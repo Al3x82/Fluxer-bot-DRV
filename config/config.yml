@@ -24,7 +24,7 @@ news:
 
   # Add only feeds that you have verified and want to publish.
   sources: []
-# Community commands. Fill IDs before enabling actions on Fluxer.
+
 community:
   text_slash_aliases: true  # /players as a normal message; not a native slash command
   state_max_age_seconds: 120
@@ -37,11 +37,42 @@ community:
     interval_seconds: 43200
 
   roles:
-    enabled: false
+    enabled: true
     interval_seconds: 300
     # Existing, non-managed roles with zero permissions, below the bot's role.
     # Keys match xp/levels.py. All ten distinct IDs are required.
-    level_role_ids: {}
+    level_role_ids:
+      1: '1559925649936744448'   # Scheggia
+      2: '1557499349947121664'   # Falcetto
+      3: '1559925782325755904'   # Roncola
+      4: '1559925857047281664'   # Falce
+      5: '1559925895962034178'   # Mannaia
+      6: '1559925984243744768'   # Aratro
+      7: '1559926025427615747'   # Motozzappa
+      8: '1559926149788729344'   # Mietitrebbia
+      9: '1559926211931537410'   # Flagello dei Campi
+      10: '1559926319054061568'  # Leggenda DRV
+
+  war_room:
+    # Usato solo quando un NUOVO requisito non specifica la modalità.
+    # I vecchi requisiti senza modalità restano obbligatori.
+    default_requirement_mode: consigliata
+    # Etichette opzionali per roster e .qualifiche. Non cambiano i permessi.
+    qualification_labels: {}
+    qualification_role_ids:
+      "Caposquadra": "1561469389071450112"
+      "Ingegnere": "1561468728581816320"
+      "Medico": "1561469128731000832"
+      "Mitragliere": "1561469465600720899"
+      "Comandante": "1561469555849560066"
+      "Granatiere": "1561469858074329088"
+      "Operatore AC/AA": "1561469907437092866"
+      "Operatore UAV": "1561470108348448768"
+      "Pilota Veicolo Tattico": "1561470973180379136"
+      "Pilota di Velivolo": "1561471215699230720"
+
+  training:
+    enabled: true
 
   tickets:
     enabled: false

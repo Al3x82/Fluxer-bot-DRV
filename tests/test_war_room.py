@@ -67,6 +67,7 @@ class PlanningTests(unittest.TestCase):
     def test_wrong_channel_and_bots_rejected_before_db(self):
         with patch.dict('os.environ', {'WAR_ROOM_CHANNEL_ID': '123'}):
             c, db = Mock(), MagicMock()
+            c.cfg = {}
             w = WarRoom(c, db)
             c.context.return_value = ('1', '999')
             with self.assertRaises(ValueError):
@@ -117,6 +118,7 @@ class MultiMissionTests(unittest.TestCase):
 
     def test_failed_board_does_not_block_next(self):
         c, db = Mock(), MagicMock()
+        c.cfg = {}
         c.guild = 'guild'
         with patch.dict('os.environ', {'WAR_ROOM_CHANNEL_ID': '123'}):
             w = WarRoom(c, db)
@@ -138,3 +140,4 @@ class MultiMissionTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

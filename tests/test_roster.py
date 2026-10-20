@@ -39,16 +39,17 @@ class RosterTests(unittest.TestCase):
         s.commands.links.unified_rank_for_user.return_value={'rank':3}
         s.commands.profile_text.return_value='🏅 **Profilo DRV**\nXP totali: 123\nArma 3: Alex\nReforger: Alex2'
         s.community=Mock(client=SimpleNamespace(bot_user_id='900'))
+        s.community.training.current_qualifications.return_value=[]
         s.community.context.return_value=('800','400')
         s.community.is_staff.return_value=True
         s.community.member.return_value={'user':{'id':'200','bot':False}}
         self.msg={'author':{'id':'800'},'guild_id':'100','channel_id':'400'}
         self.calls=[]
-        self.fail=None
+        self.api_failure=None
         def api(method,path,body=None):
             self.calls.append((method,path,body))
             if method=='GET' and path=='/channels/300': return {'guild_id':'100','type':0}
-            if self.fail and method==self.fail[0]: raise self.fail[1]
+            if self.api_failure and method==self.api_failure[0]: raise self.api_failure[1]
             if method=='POST': return {'id':'500'}
             return {}
         s.community.api.side_effect=api
@@ -66,18 +67,18 @@ class RosterTests(unittest.TestCase):
         text=self.mutations()[0][2]['content']
         self.assertIn('Arma 3',text); self.assertIn('Reforger',text)
     def test_deleted_message_recreated(self):
-        self.s.sync(); self.calls.clear(); self.fail=('PATCH',APIError(404))
+        self.s.sync(); self.calls.clear(); self.api_failure=('PATCH',APIError(404))
         self.s.sync()
         self.assertEqual([c[0] for c in self.mutations()],['PATCH','POST'])
     def test_forbidden_edit_never_recreates(self):
-        self.s.sync(); self.calls.clear(); self.fail=('PATCH',APIError(403))
+        self.s.sync(); self.calls.clear(); self.api_failure=('PATCH',APIError(403))
         with self.assertLogs('drv-roster',level='ERROR'): self.s.sync()
         self.assertEqual([c[0] for c in self.mutations()],['PATCH'])
         self.assertEqual(self.s.store.rows['200']['message_id'],'500')
     def test_ambiguous_send_is_not_repeated(self):
-        self.fail=('POST',TimeoutError())
+        self.api_failure=('POST',TimeoutError())
         with self.assertLogs('drv-roster',level='ERROR'): self.s.sync()
-        self.calls.clear(); self.fail=None
+        self.calls.clear(); self.api_failure=None
         self.assertIn('1 invii da verificare',self.s.sync())
         self.assertEqual(self.mutations(),[])
     def test_cross_process_lock(self):
@@ -123,7 +124,8 @@ class RosterTests(unittest.TestCase):
               {'kind':'event','game':'community','title':'Anniversario','sticker_url':None}]
         payload=render_card('200','profilo',rows)
         self.assertIn('Missioni completate: 1',payload['content'])
-        self.assertEqual(payload['embeds'][0]['author'],{'name':'Iron Valley','icon_url':'https://cdn.example/iron.png'})
+        self.assertEqual(payload['embeds'][0]['image'],{'url':'https://cdn.example/iron.png'})
+        self.assertEqual(payload['embeds'][0]['title'],'Iron Valley')
         self.assertEqual(payload['allowed_mentions'],{'parse':[]})
     def test_overflow_keeps_full_count(self):
         rows=[{'kind':'mission','game':'reforger','title':str(n)} for n in range(20)]
@@ -140,3 +142,4 @@ class RosterTests(unittest.TestCase):
         self.assertIsNone(badge_url('-'))
 
 if __name__=='__main__': unittest.main()
+

@@ -26,13 +26,15 @@ def badge_url(value):
     return value
 
 
-def render_card(user, profile_text, awards):
+def render_card(user, profile_text, awards, qualifications=()):
     counts = {game: sum(a['kind'] == 'mission' and a['game'] == game for a in awards)
               for game in ('arma3', 'reforger', 'community')}
     content = (f'# 📋 **Roster DRV · <@{user}>**\n\n' + profile_text.replace("@", "＠")
                + f"\n\n🎯 **Missioni completate: {sum(counts.values())}**"
                + f"\nArma 3: {counts['arma3']} · Reforger: {counts['reforger']}"
                + (f" · Community: {counts['community']}" if counts['community'] else ''))
+    if qualifications:
+        content += '\n\n🎖️ **Qualifiche**\n' + '\n'.join('• ' + safe_text(q) for q in qualifications)
     if len(content) > 3900:
         raise ValueError(f'Profilo {user} troppo lungo per una sola scheda; ridurre le identità collegate.')
     # Embed authors render an image beside its mission/event name.
@@ -63,6 +65,8 @@ def render_card(user, profile_text, awards):
 
     content = divider + "\n\n" + content
     
+    if len(content) > 4000:
+        raise ValueError('Scheda roster troppo lunga: riduci le etichette delle qualifiche o il profilo.')
     return {'content': content, 'embeds': embeds, 'allowed_mentions': {'parse': []}}
 
 
@@ -132,7 +136,8 @@ class RosterService:
                     rank = self.commands.links.unified_rank_for_user(user)
                     if rank:
                         profile += f"\n🏆 Posizione DRV: #{int(rank['rank'])}"
-                    payload = render_card(user, profile, self.store.awards(self.guild, user))
+                    qualifications = self.community.training.current_qualifications(member)
+                    payload = render_card(user, profile, self.store.awards(self.guild, user), qualifications)
                     if card:
                         path = f"/channels/{self.channel}/messages/{card['message_id']}"
                         try:
@@ -273,3 +278,4 @@ class RosterService:
                 '.mission sticker <codice> <URL_HTTPS|->\n.mission title <codice> <titolo>\n'
                 '.mission complete <codice> @utente ...\n.mission revoke <codice> @utente ...\n'
                 '.mission list [pagina]\n.mission history @utente [pagina]')
+

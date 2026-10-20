@@ -1,4 +1,5 @@
 import json
+import shlex
 import logging
 import os
 import platform
@@ -303,7 +304,8 @@ class FluxerBotClient:
             "allowed_mentions": {"parse": []},
         }
 
-        if reply_to:
+        # Send standalone DM responses: no guild reference or null guild_id.
+        if reply_to and guild_id:
             payload[
                 "message_reference"
             ] = {
@@ -462,6 +464,23 @@ class FluxerBotClient:
             or ""
         )
 
+        if not guild_id:
+            cfg = getattr(self.commands, 'community_config', {})
+            if author.get('bot') or not (cfg.get('training') or {}).get('enabled', False):
+                return False
+            content = str(message.get('content') or '').strip()
+            prefix = '/' if self.commands.allow_text_slash and content.startswith('/') else self.commands.prefix
+            if not content.startswith(prefix):
+                return False
+            try:
+                parts = shlex.split(content[len(prefix):])
+            except ValueError:
+                return False
+            return bool(parts and (
+                (parts[0] == 'training' and len(parts) > 1 and
+                 (parts[1] == 'percorso' or (len(parts) > 2 and parts[1].isdecimal() and parts[2] in {'nota', 'valutazione'}))) or
+                (parts[0] == 'qualifiche' and len(parts) > 1 and parts[1] in {'registro', 'operazioni'})))
+
         if (
             self.guild_id
             and guild_id
@@ -487,7 +506,7 @@ class FluxerBotClient:
             war_channel = os.getenv("WAR_ROOM_CHANNEL_ID", "").strip()
             if war_channel and channel_id == war_channel and any(
                 content.startswith(prefix) and content[len(prefix):].split()
-                and content[len(prefix):].split()[0].casefold() == "war"
+                and content[len(prefix):].split()[0].casefold() in {"war", "corso", "training", "qualifiche"}
                 for prefix in prefixes
             ):
                 return True
@@ -710,4 +729,5 @@ class FluxerBotClient:
                 backoff * 2,
                 30,
             )
+
 
