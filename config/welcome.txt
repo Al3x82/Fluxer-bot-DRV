@@ -1,0 +1,76 @@
+🪖 **Benvenuto tra i Drunken Reapers Veterans, <@{user_id}>!**
+
+Se sei arrivato fin qui, congratulazioni: hai superato la parte più difficile, **trovare il server giusto**. 🍻
+
+Sei entrato nella community **DRV**, dove organizziamo operazioni su **Arma 3** e **Arma Reforger**, cerchiamo di portare a termine le missioni e, occasionalmente, riusciamo persino a tornare tutti alla base.
+
+🟢 **Al momento sei un CIVILE — SOBRIO**
+
+Una condizione grave, ma fortunatamente **temporanea**.
+
+Prima di ricevere un fucile, una radio e la possibilità di prendere decisioni discutibili sul campo di battaglia:
+
+📜 leggi **Regolamento** e **Statuto**;
+👀 dai un'occhiata ai canali della community;
+🎯 poi dirigiti in <#{recruitment_id}> e apri la tua **richiesta di reclutamento**.
+
+Presentati brevemente e chiedi di essere arruolato come **Recluta**.
+
+Se sopravvivi all'interrogatorio dello Staff, perderai lo stato di **Civile (Sobrio)** ed entrerai ufficialmente nei ranghi dei **Drunken Reapers Veterans**. 🍺
+
+━━━━━━━━━━━━━━━━━━━━
+
+🍺 **ICHNUSA — Quello che lavora davvero**
+
+Ichnusa sorveglia **Arma 3, Arma Reforger e TeamSpeak** mentre tutti gli altri fingono di essere impegnati.
+
+Tiene d'occhio:
+
+🎮 server e giocatori
+⏱️ sessioni di gioco
+📊 XP, livelli e statistiche
+🏆 classifiche
+📰 news
+🔊 presenza sui servizi DRV
+
+In pratica, **Ichnusa vede tutto**.
+
+Quindi sì: quando dici *«io ieri c'ero»*, probabilmente lui sa già se stai mentendo.
+
+━━━━━━━━━━━━━━━━━━━━
+
+🍻 **MENABREA — Assistenza amministratori sfaticati**
+
+Menabrea è stato creato per affrontare uno dei problemi più gravi della community:
+
+**gli amministratori sono spesso al bar.**
+
+Per evitare che debbano appoggiare il bicchiere ogni cinque minuti, Menabrea li aiuta con:
+
+🪖 reclutamenti
+🔗 associazione degli account Fluxer ai profili di gioco
+🎖️ gestione dei membri
+⚙️ operazioni amministrative
+📋 comandi e attività di servizio
+
+Non aspettarti miracoli: **è un bot, non può rendere efficiente lo Staff DRV.**
+
+Ma ci sta lavorando.
+
+━━━━━━━━━━━━━━━━━━━━
+
+🎯 **LA TUA MISSIONE ADESSO**
+
+Vai in <#{recruitment_id}>, presentati e richiedi il reclutamento.
+
+Fino ad allora resterai:
+
+👤 **CIVILE**
+🍺 **Stato alcolemico: SOBRIO**
+🔫 **Accesso all'armeria: ASSOLUTAMENTE NO**
+
+Buona permanenza.
+
+**Ci vediamo sul campo... oppure al bar. 🍻**
+
+**— Staff Drunken Reapers Veterans**

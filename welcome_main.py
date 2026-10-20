@@ -23,95 +23,27 @@ def required(name):
 
 
 def message_for(user_id, recruitment_id):
-    return (
-       f"🪖 **Benvenuto tra i Drunken Reapers Veterans, <@{user_id}>!**\n\n"
+    root = Path(__file__).resolve().parent
+    configured = os.getenv("WELCOME_MESSAGE_FILE", "").strip()
+    path = Path(configured) if configured else Path("config/welcome.txt")
+    if not path.is_absolute():
+        path = root / path
 
-        "Se sei arrivato fin qui, congratulazioni: hai superato la parte più difficile, "
-        "**trovare il server giusto**. 🍻\n\n"
+    try:
+        template = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"Impossibile leggere il welcome: {path}") from exc
 
-        "Sei entrato nella community **DRV**, dove organizziamo operazioni su "
-        "**Arma 3** e **Arma Reforger**, cerchiamo di portare a termine le missioni "
-        "e, occasionalmente, riusciamo persino a tornare tutti alla base.\n\n"
-
-        "🟢 **Al momento sei un CIVILE — SOBRIO**\n\n"
-
-        "Una condizione grave, ma fortunatamente **temporanea**.\n\n"
-
-        "Prima di ricevere un fucile, una radio e la possibilità di prendere decisioni "
-        "discutibili sul campo di battaglia:\n\n"
-
-        "📜 leggi **Regolamento** e **Statuto**;\n"
-        "👀 dai un'occhiata ai canali della community;\n"
-        f"🎯 poi dirigiti in <#{recruitment_id}> e apri la tua "
-        "**richiesta di reclutamento**.\n\n"
-
-        "Presentati brevemente e chiedi di essere arruolato come **Recluta**.\n\n"
-
-        "Se sopravvivi all'interrogatorio dello Staff, perderai lo stato di "
-        "**Civile (Sobrio)** ed entrerai ufficialmente nei ranghi dei "
-        "**Drunken Reapers Veterans**. 🍺\n\n"
-
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-
-        "🍺 **ICHNUSA — Quello che lavora davvero**\n\n"
-
-        "Ichnusa sorveglia **Arma 3, Arma Reforger e TeamSpeak** mentre tutti "
-        "gli altri fingono di essere impegnati.\n\n"
-
-        "Tiene d'occhio:\n\n"
-        "🎮 server e giocatori\n"
-        "⏱️ sessioni di gioco\n"
-        "📊 XP, livelli e statistiche\n"
-        "🏆 classifiche\n"
-        "📰 news\n"
-        "🔊 presenza sui servizi DRV\n\n"
-
-        "In pratica, **Ichnusa vede tutto**.\n\n"
-
-        "Quindi sì: quando dici *«io ieri c'ero»*, probabilmente lui sa già "
-        "se stai mentendo.\n\n"
-
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-
-        "🍻 **MENABREA — Assistenza amministratori sfaticati**\n\n"
-
-        "Menabrea è stato creato per affrontare uno dei problemi più gravi "
-        "della community:\n\n"
-
-        "**gli amministratori sono spesso al bar.**\n\n"
-
-        "Per evitare che debbano appoggiare il bicchiere ogni cinque minuti, "
-        "Menabrea li aiuta con:\n\n"
-
-        "🪖 reclutamenti\n"
-        "🔗 associazione degli account Fluxer ai profili di gioco\n"
-        "🎖️ gestione dei membri\n"
-        "⚙️ operazioni amministrative\n"
-        "📋 comandi e attività di servizio\n\n"
-
-        "Non aspettarti miracoli: **è un bot, non può rendere efficiente "
-        "lo Staff DRV.**\n\n"
-
-        "Ma ci sta lavorando.\n\n"
-
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-
-        "🎯 **LA TUA MISSIONE ADESSO**\n\n"
-
-        f"Vai in <#{recruitment_id}>, presentati e richiedi il reclutamento.\n\n"
-
-        "Fino ad allora resterai:\n\n"
-
-        "👤 **CIVILE**\n"
-        "🍺 **Stato alcolemico: SOBRIO**\n"
-        "🔫 **Accesso all'armeria: ASSOLUTAMENTE NO**\n\n"
-
-        "Buona permanenza.\n\n"
-
-        "**Ci vediamo sul campo... oppure al bar. 🍻**\n\n"
-
-        "**— Staff Drunken Reapers Veterans**"
+    message = (
+        template.replace("{user_id}", str(user_id))
+        .replace("{recruitment_id}", str(recruitment_id))
+        .strip()
     )
+    if not message:
+        raise ValueError(f"Il file welcome è vuoto: {path}")
+    if len(message.encode("utf-16-le")) // 2 > 4000:
+        raise ValueError("Il welcome supera il limite di 4000 caratteri.")
+    return message
 
 
 def initialize_db(path):
