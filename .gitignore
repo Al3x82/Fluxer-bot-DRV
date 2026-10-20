@@ -15,3 +15,8 @@ state/*message_id*
 .ruff_cache/
 
 .vscode/
+
+# Database SQLite e file temporanei/backup
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.bak*
