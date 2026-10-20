@@ -5,17 +5,20 @@ Sostituisci ID, ID_CORSO, CODICE e @utente con i valori reali. I comandi nei riq
 ## 1. Roster: collegamento e scheda del membro
 
 ![alt text](mermaid-diagram.png)
+
 Dopo la rimozione dell’ultimo collegamento, il ciclo completo elimina la scheda; lo storico resta conservato.
 
 ## 2. War Room: preparazione della missione
 
 ![alt text](mermaid-diagram2.png)
+
 Puoi sostituire obbligatoria con consigliata. Per togliere il requisito:
 ``` .war ID ruolo requisito Alpha Medico nessuno ```
 
 ## 3. War Room: iscrizioni e svolgimento
 
 ![alt text](mermaid-diagram3.png)
+
 Comandi per correggere la formazione:
 | Azione | Comando |
 | --- | --- |
@@ -30,17 +33,20 @@ Comandi per correggere la formazione:
 Prima crea i ruoli qualifica in Fluxer e inserisci i loro ID nel file di configurazione.
 
 ![alt text](mermaid-diagram4.png)
+
 Per richiedere una qualifica d’ingresso, sostituisci `nessuno` con il nome di una qualifica configurata.
 
 ## 5. Training: organizzazione della sessione
 Un corso può generare più sessioni, ognuna con il proprio ID.
 
 ![alt text](mermaid-diagram5.png)
+
 L’assistente deve essere abilitato sul corso. Per rimuoverlo usa .training ID assistente nessuno. Durante le iscrizioni l’allievo può ritirarsi con `.training ID lascia`.
 
 ## 6. Valutazione e assegnazione della qualifica
 
 ![alt text](mermaid-diagram6.png)
+
 La qualifica viene richiesta all’esito `idoneo`, senza aspettare `termina`. La semplice partecipazione non assegna qualifiche.
 
 ## 7. Percorso privato e gestione qualifiche
@@ -61,4 +67,5 @@ La qualifica viene richiesta all’esito `idoneo`, senza aspettare `termina`. La
 ## 8. Missione conclusa → distintivo nel roster
 
 ![alt text](mermaid-diagram8.png)
+
 La registrazione nel roster è una decisione dello staff: `.war ID termina` non esegue automaticamente `.mission complete`. Per un evento che non deve incrementare le missioni completate scegli il tipo `event` al posto di `mission`.
