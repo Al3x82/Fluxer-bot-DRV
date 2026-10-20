@@ -1,11 +1,21 @@
 # Addestramento DRV
 
+[Torna all'installazione](README.md) · [Configurazione](README_CONFIGURAZIONE.md) · [War Room](WAR_ROOM.md)
+
+Scegli un programma riutilizzabile, disponi un istruttore autorizzato e mantieni separate iscrizione, valutazione e qualifica ottenuta.
+
+## Attivazione
+
+Disponi di `WAR_ROOM_CHANNEL_ID` in `.env`, di `FLUXER_BOT_GUILD_ID` e della sezione `community.training.enabled: true` nel YAML. Mantieni gli ID dei ruoli soltanto in `community.war_room.qualification_role_ids`; scegli nomi e ID distinti. Per assegnare le qualifiche il bot richiede Gestisci ruoli e ruoli senza permessi, non gestiti e inferiori al proprio. Dopo le modifiche riavvia `drv-fluxer-bot`.
+
+I corsi e le valutazioni risiedono in PostgreSQL; non serve un nuovo servizio systemd. Il publisher della War Room mantiene anche le schede delle sessioni.
+
 ## Modello
 Un corso è un programma riutilizzabile con gioco, mod, preparazione, obiettivi, durata, capienza, qualifica finale facoltativa e prerequisito facoltativo. Ogni sessione copia il programma del corso al momento della creazione: modificare un corso non riscrive le serate già organizzate. Le autorizzazioni degli istruttori, invece, sono sempre controllate sul corso attuale.
 
 I corsi hanno ID propri. Le sessioni condividono la sequenza ID della War Room con le missioni; i comandi .training e .war separano rigorosamente i due tipi. .war non può modificare una sessione di addestramento. La scheda 🎓 si aggiorna sullo stesso messaggio; .training ID mostra produce solo una copia di consultazione.
 
-Non vengono creati corsi o nuovi ruoli automaticamente. I 10 ruoli forniti sono nel file di configurazione. Operatore base e Operatore radio dell'esempio progettuale non sono inclusi perché non sono stati forniti i relativi ID.
+Corsi e ruoli non vengono creati automaticamente. Scegli i ruoli della tua community e mantieni la relativa mappa nel file di configurazione. Una qualifica richiesta come prerequisito deve già esistere in quella mappa.
 
 ## Responsabilità
 - Staff: crea/modifica/archivia corsi, abilita gli istruttori, crea sessioni, nomina istruttore e assistente, corregge esiti, assegna/revoca qualifiche con motivazione.
@@ -15,12 +25,12 @@ Non vengono creati corsi o nuovi ruoli automaticamente. I 10 ruoli forniti sono 
 
 Staff significa la policy già esistente: FLUXER_BOT_ADMIN_IDS, BOT_OPERATOR_IDS oppure community.staff_role_ids. Qualifica operativa e autorizzazione a insegnare sono separate.
 
-## Creare il corso
-Tutti i comandi pubblici seguenti vanno nella War Room. Sostituisci gli ID e le menzioni con quelli reali; usa virgolette per i nomi con spazi.
+## Predisponi il corso
+Tutti i comandi pubblici seguenti vanno nella War Room. Scegli gli ID e le menzioni reali; racchiudi tra virgolette i nomi con spazi. Leggi `[pagina]` come argomento facoltativo: non scrivere le parentesi nel comando.
 
 ```text
 .corso crea "Medico base" arma3 Medico
-.corso lista
+.corso lista [PAGINA]
 .corso mostra ID_CORSO
 .corso ID_CORSO programma "Triage, stabilizzazione ed evacuazione sotto copertura"
 .corso ID_CORSO mods "ACE e modset DRV della serata"
@@ -33,7 +43,7 @@ Tutti i comandi pubblici seguenti vanno nella War Room. Sostituisci gli ID e le 
 .corso ID_CORSO istruttore @ASSISTENTE abilita
 ```
 
-Per un corso senza qualifica finale usa nessuno al posto di Medico alla creazione. Per un requisito di accesso usa una qualifica già configurata:
+Per un corso senza qualifica finale scegli `nessuno` al posto di Medico alla creazione. Per un requisito di accesso scegli una qualifica già configurata:
 
 ```text
 .corso ID_CORSO requisito "QUALIFICA_CONFIGURATA"
@@ -45,7 +55,7 @@ Per un corso senza qualifica finale usa nessuno al posto di Medico alla creazion
 
 Un corso archiviato non genera nuove sessioni; quelle esistenti conservano il programma. Si possono ancora revocare/abilitare istruttori per gestire le sessioni esistenti. Il nome della qualifica finale e il gioco sono fissati alla creazione del corso; per un percorso differente crea un nuovo corso.
 
-## Organizzare una sessione
+## Predisponi una sessione
 
 ```text
 .training crea ID_CORSO "Addestramento medico — sabato"
@@ -107,7 +117,7 @@ La qualifica viene richiesta quando si registra idoneo, senza aspettare termina.
 Correggere un esito idoneo annulla un'assegnazione ancora pendente originata da quella valutazione, ma non revoca ruoli già posseduti: potrebbero essere stati ottenuti altrove. Per una revoca usa il comando qualifiche revoca con motivazione. Anche l'annullamento della sessione non revoca qualifiche già ottenute.
 
 ## Note e percorso privati
-Apri un DM individuale con Ichnusa. Non incollare questi testi nei canali pubblici: il bot non può impedire che un testo scritto dall'utente in un canale sia già stato visto.
+Scegli un DM individuale con il bot. Non incollare questi testi nei canali pubblici: il bot non può impedire che un testo scritto dall'utente in un canale sia già stato visto.
 
 L'istruttore principale autorizzato o lo staff può scrivere:
 
@@ -160,7 +170,7 @@ operazioni mostra richieste di ruolo e stato (pending, done, superseded, cancell
 
 Gli errori di rete/permessi lasciano la richiesta pendente, con ritenti progressivi fino a un'ora. Prima di ogni ritento viene letto il ruolo attuale, così una risposta persa non causa una riapplicazione cieca. Una nuova richiesta per la stessa persona e ruolo sostituisce le precedenti richieste pendenti. Annullare una richiesta non è una revoca: se una chiamata precedente ha avuto esito incerto, verifica .qualifiche e usa revoca se necessario.
 
-Gli ID dei ruoli stanno soltanto in community.war_room.qualification_role_ids. Le etichette descrittive del roster si possono personalizzare in qualification_labels, per esempio "Medico": "Medico · Arma 3 / ACE", ma solo se tale descrizione corrisponde davvero alla vostra qualifica. Le etichette non cambiano i controlli: un solo ID Medico vale ovunque venga richiesto. Per qualifiche distinte fra giochi occorrono ruoli e nomi distinti.
+Gli ID dei ruoli stanno soltanto in community.war_room.qualification_role_ids. Le etichette descrittive del roster si possono personalizzare in qualification_labels, per esempio "Medico": "Medico · Arma 3 / ACE", purché la descrizione corrisponda alla qualifica scelta. Le etichette non cambiano i controlli: un solo ID Medico vale ovunque venga richiesto. Per qualifiche distinte fra giochi occorrono ruoli e nomi distinti.
 
 ## Requisiti delle missioni
 
@@ -180,6 +190,10 @@ La configurazione default_requirement_mode: consigliata si applica quando impost
 
 Cambiare un requisito verifica l'occupante già presente e cancella l'eventuale vecchia deroga di quel posto. Lasciare/spostare/rimuovere l'utente cancella la sua deroga; una nuova iscrizione viene ricontrollata. La revoca di un ruolo in Fluxer non espelle automaticamente gli iscritti già presenti nelle missioni: lo staff deve gestire queste situazioni.
 
+## Aiuto e pubblicazione
+
+Ottieni la sintassi disponibile con `.corso aiuto`, `.training aiuto` e `.qualifiche aiuto` nella War Room. Mantieni distinto `ID_CORSO` dall'ID della sessione e da `ID_RICHIESTA`, che identifica una modifica di ruolo nella coda.
+
 ## Pubblicazione e recupero
 Il publisher War Room aggiorna sia missioni sia sessioni. In caso di cancellazione di una scheda, la prima modifica successiva rileva l'assenza e il ciclo seguente la ripubblica: ID sessione invariato, ID messaggio nuovo. mostra non forza la ricreazione.
 
@@ -189,4 +203,8 @@ Se un invio ha esito incerto il bot non ripete alla cieca la pubblicazione. Veri
 .training ID collega ID_MESSAGGIO
 ```
 
-Il comando controlla autore bot e marcatore Operazione #ID. I guasti di una scheda non impediscono l'aggiornamento delle altre.
+Il comando controlla autore bot e marcatore Operazione #ID. I guasti di una scheda non impediscono l'aggiornamento delle altre. Una scheda conclusa senza aggiornamenti pendenti non viene controllata continuamente: `mostra` resta una consultazione dei dati salvati.
+
+## Limiti operativi
+
+Mantieni un esito per ogni allievo prima di terminare. Non sono previsti promozione automatica delle riserve, controllo dei conflitti di calendario, scadenza automatica delle qualifiche o trasferimento automatico degli obiettivi incompleti tra sessioni. Per riprendere un percorso leggi la valutazione precedente e disponi il programma della nuova sessione.

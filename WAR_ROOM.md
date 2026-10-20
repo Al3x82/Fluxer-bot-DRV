@@ -1,108 +1,150 @@
-# War Room DRV
+# War Room: missioni e squadre
 
-Modulo opzionale per organizzare più missioni contemporaneamente nella community DRV. Ogni operazione ha ID, scheda e formazione indipendenti. Scelta libera di squadra e posto durante le iscrizioni; gli organizzatori possono correggere le assegnazioni anche dopo il blocco. Ruoli operativi separati dai ruoli Fluxer.
+[Torna all'installazione](README.md) · [Addestramento](ADDESTRAMENTO.md) · [Roster](README_ROSTER.md)
 
-## Attivazione
+Nella War Room organizzi più missioni contemporaneamente. Ogni operazione mantiene ID, scheda, squadre, obiettivi e iscrizioni indipendenti. La modalità mista permette ai membri di scegliere il posto durante le iscrizioni e allo staff di gestire la formazione.
 
-1. Creare un canale testuale `war-room` in Fluxer. Consenti ai partecipanti di leggerlo e scrivere comandi; al bot di leggere, inviare e modificare i propri messaggi.
-2. Aggiungere al file `.env`:
+## Attivazione e accesso
+
+Scegli un canale testuale e disponi del suo ID in `.env`:
 
 ```dotenv
-WAR_ROOM_CHANNEL_ID=ID_NUMERICO_DEL_CANALE
+WAR_ROOM_CHANNEL_ID=ID_CANALE_WAR_ROOM
 ```
 
-3. Verifica che `FLUXER_BOT_GUILD_ID` identifichi la community. Gli organizzatori sono gli admin in `FLUXER_BOT_ADMIN_IDS`, gli operatori in `BOT_OPERATOR_IDS` e i membri dei ruoli `community.staff_role_ids` già configurati.
+Mantieni `FLUXER_BOT_GUILD_ID` sulla community del canale. Concedi ai membri lettura e invio comandi; al bot accesso, invio e lettura cronologia. Dopo la modifica riavvia `drv-fluxer-bot`.
 
-Non serve aggiungere il canale a `FLUXER_BOT_CHANNEL_IDS`: l'eccezione consente soltanto `.war` nel canale configurato, rispettando il filtro della community.
+Il canale ha un'eccezione per `.war`, `.corso`, `.training` e `.qualifiche`, anche se non compare in `FLUXER_BOT_CHANNEL_IDS`. Non estende l'accesso agli altri comandi.
 
-Senza `WAR_ROOM_CHANNEL_ID` il modulo resta disabilitato. Le tre strutture PostgreSQL (missioni, indice delle missioni attive, audit dei comandi) sono create automaticamente all'avvio. Non vengono modificati dati XP o roster.
+Gli organizzatori sono gli amministratori del bot, gli operatori e i membri dei ruoli staff configurati. I comandi personali `partecipa`, `riserva` e `lascia` non richiedono un ruolo Fluxer chiamato PUBLIC: sono azioni accessibili ai membri durante le iscrizioni.
 
-## Prima operazione
-
-Esegui un comando alla volta:
+## ID e scheda persistente
 
 ```text
-.war crea "Ultimo Giro"
-.war gioco reforger
-.war data 2026-10-17 21:30
-.war briefing Conquistare e difendere la stazione radio.
-.war squadra crea Alpha 4
-.war ruolo aggiungi Alpha Caposquadra
-.war ruolo aggiungi Alpha Medico
-.war ruolo aggiungi Alpha "Fuciliere 1"
-.war ruolo aggiungi Alpha "Fuciliere 2"
-.war obiettivo aggiungi Conquistare la stazione radio
-.war obiettivo aggiungi Difendere la posizione
-.war apri
+.war aiuto
+.war crea "Operazione Stazione Radio"
+.war lista [PAGINA]
+.war storico [PAGINA]
+.war ID mostra
+.war mostra ID
+.war qualifiche
 ```
 
-Giocatori:
+Scegli sempre l'ID restituito dal bot. Puoi creare missioni con lo stesso titolo: gli ID le distinguono. Liste e storico mostrano 15 voci per pagina; lo storico comprende anche le operazioni attive.
+
+Con una sola missione attiva puoi omettere l'ID; con più missioni attive è necessario. Senza missioni attive, `.war mostra` consulta l'ultima archiviata. Corsi e sessioni usano comandi dedicati: `.war` non modifica gli addestramenti.
+
+La scheda pubblicata alla creazione è quella che si aggiorna sullo stesso messaggio. **`mostra` produce una copia di consultazione**, non una nuova scheda sincronizzata.
+
+## Preparazione della missione
+
+Disponi dei comandi seguenti come organizzatore:
 
 ```text
-.war partecipa Alpha Medico
-.war riserva
-.war lascia
+.war ID titolo Nuovo titolo
+.war ID briefing Briefing dell'operazione
+.war ID gioco arma3
+.war ID data YYYY-MM-DD HH:MM
+.war ID squadra crea Alpha 4
+.war ID ruolo aggiungi Alpha Caposquadra
+.war ID ruolo aggiungi Alpha Medico
+.war ID ruolo aggiungi Alpha "Fuciliere 1"
+.war ID ruolo aggiungi Alpha "Fuciliere 2"
+.war ID obiettivo aggiungi Conquistare la stazione radio
+.war ID obiettivo aggiungi Difendere la posizione
 ```
 
-Staff:
+Scegli `arma3` oppure `reforger`. La data segue `Europe/Rome`, ad esempio `2026-11-07 21:30`. Racchiudi i nomi con spazi tra virgolette; i nomi di squadre e posti distinguono maiuscole e minuscole.
+
+La capienza di una squadra va da 1 a 32 e limita i posti definibili: non li crea automaticamente. Per ruoli ripetuti scegli nomi distinti, come “Fuciliere 1” e “Fuciliere 2”.
+
+Nella versione corrente non disponi di comandi per eliminare o rinominare squadre/posti, cambiare la capienza di una squadra o rimuovere un obiettivo missione. `rimuovi @utente` libera una persona dalla formazione, non elimina la squadra. Scegli quindi la struttura prima di aprire le iscrizioni.
+
+## Iscrizioni e assegnazioni
+
+Come organizzatore apri con:
 
 ```text
-.war assegna @utente Alpha Caposquadra
-.war blocca
-.war avvia
-.war obiettivo 1 completato
-.war termina Obiettivi raggiunti
+.war ID apri
 ```
 
-Sostituisci `@utente` con una menzione reale o un ID numerico. `.war aiuto` mostra tutti i comandi. Il prefisso segue `FLUXER_BOT_PREFIX`; gli esempi presuppongono `.`. I nomi sono sensibili alle maiuscole; racchiudi quelli con spazi tra virgolette.
-
-## Regole
-
-- Preparazione → iscrizioni aperte → bloccata → in corso → conclusa.
-- `.war sblocca` riapre una formazione bloccata; `.war annulla <motivo>` annulla un'operazione non conclusa.
-- Ogni persona occupa un solo posto oppure è riserva; cambiare posto libera quello precedente. I posti occupati non vengono sovrascritti: lo staff deve prima spostare o rimuovere l'occupante.
-- Per più fucilieri crea posti distinti, ad esempio `Fuciliere 1` e `Fuciliere 2`. La capienza della squadra limita i posti definibili; non crea ruoli automaticamente.
-- Dopo il blocco i giocatori non possono cambiare né ritirarsi: devono contattare lo staff.
-- Le riserve non sono promosse automaticamente.
-- `.war mostra` visualizza i dati correnti; `.war lista [pagina]` elenca le operazioni attive e `.war storico [pagina]` tutte, 15 per pagina; `.war mostra ID` consulta una scheda archiviata.
-- Una scheda persistente per operazione, aggiornata sullo stesso messaggio. Alla conclusione resta come archivio; la missione successiva ha una nuova scheda. Le risposte ai comandi sono messaggi separati.
-- Il testo della scheda è limitato a 3800 caratteri: un aggiornamento troppo lungo viene rifiutato senza salvare modifiche parziali.
-- La chiusura non assegna automaticamente missioni completate, sticker o XP: il registro roster resta gestito dallo staff.
-
-## Persistenza e recupero
-
-Missioni e ID dei messaggi risiedono in PostgreSQL. I comandi sono serializzati per community e deduplicati mediante ID messaggio. Il bot riprova ogni 30 secondi gli aggiornamenti non completati, anche dopo un riavvio. Una scheda eliminata viene ricreata dopo una risposta HTTP 404.
-
-Se l'invio iniziale ha esito incerto (timeout, errore server o arresto tra invio e salvataggio), il bot non ripubblica alla cieca. Se la scheda è presente, lo staff esegue `.war collega ID_MESSAGGIO`: vengono verificati autore bot e numero operazione. Per scegliere la scheda da recuperare usa sempre l’ID: `.war 2 collega ID_MESSAGGIO`. Un riepilogo in errore non impedisce gli aggiornamenti delle altre operazioni. Se il messaggio non esiste, è necessario verificare il canale e ripristinare manualmente il flag `publishing` della riga interessata nel database; non azzerarlo senza verifica, per evitare duplicati.
-
-I log riportano gli errori; `.war mostra` permette di leggere i dati salvati anche se la pubblicazione non è riuscita. Esegui il backup PostgreSQL con le normali procedure del progetto.
-
-## Verifica
-
-```bash
-python3 -m unittest discover -s tests -p test_war_room.py -v
-```
-
-Test automatici: permessi, iscrizioni, posti occupati, riserve, blocco, ciclo missione, limiti testo, obiettivi e controllo contesto. Prima dell'uso operativo prova con due account nel canale: prenotazione simultanea dello stesso posto, blocco e assegnazione staff, riavvio del servizio e aggiornamento dello stesso ID messaggio. Le chiamate reali Fluxer e PostgreSQL vanno verificate nell'ambiente del server.
-
-
-### Comandi con ID
+Come membro scegli il posto o la riserva:
 
 ```text
-.war crea "Operazione Everon"
-.war crea "Operazione Altis"
-.war lista
-.war 2 gioco reforger
-.war 3 gioco arma3
-.war 2 squadra crea Alpha 2
-.war 2 ruolo aggiungi Alpha Medico
-.war 2 apri
-.war 2 partecipa Alpha Medico
-.war 3 briefing Briefing della seconda operazione
-.war 2 mostra
-.war 3 mostra
+.war ID partecipa Alpha Medico
+.war ID riserva
+.war ID lascia
 ```
 
-Gli ID 2 e 3 sono esempi: usa quelli restituiti dal bot. Quando è presente una sola missione attiva restano validi i vecchi comandi senza ID. Con più missioni attive un comando senza ID viene rifiutato, salvo i comandi globali `crea`, `lista`, `storico` e `aiuto`. Con nessuna missione attiva, `.war mostra` mostra l'ultima archiviata; le modifiche richiedono una missione attiva. `.war mostra 2` resta un alias di `.war 2 mostra`.
+`partecipa` iscrive chi scrive: non accetta una menzione per iscrivere un'altra persona. Ogni membro può occupare un posto oppure essere in riserva per ciascuna missione. Cambiare posto libera quello precedente soltanto dopo il superamento dei controlli. Le riserve non vengono promosse automaticamente.
 
-Ogni giocatore può partecipare a più operazioni, con un solo posto per ciascuna. Bloccare, concludere o lasciare una missione non modifica le altre. Non è previsto un controllo automatico delle sovrapposizioni di orario.
+Come organizzatore disponi di:
+
+```text
+.war ID assegna @utente Alpha Caposquadra
+.war ID rimuovi @utente
+```
+
+Un posto occupato non viene sovrascritto: sposta o rimuovi prima l'occupante. Dopo il blocco soltanto lo staff può correggere la formazione. Puoi partecipare a più operazioni, ma il bot non controlla le sovrapposizioni di orario.
+
+## Qualifiche per i posti
+
+I nomi dei posti sono separati dai ruoli Fluxer. Chiamare un posto “Medico” non gli attribuisce automaticamente un requisito.
+
+Scegli esplicitamente una qualifica configurata:
+
+```text
+.war ID ruolo requisito Alpha Medico Medico consigliata
+.war ID ruolo requisito Alpha Medico Medico obbligatoria
+.war ID ruolo requisito Alpha Medico nessuno
+```
+
+- **Libero:** nessun requisito.
+- **Consigliata:** ottieni l'iscrizione anche senza il ruolo, con avviso.
+- **Obbligatoria:** l'assenza del ruolo impedisce sia `partecipa` sia l'assegnazione ordinaria dello staff.
+
+Se ometti la modalità, vale `community.war_room.default_requirement_mode`, impostata a `consigliata` nella configurazione distribuita. I requisiti storici privi di modalità restano obbligatori.
+
+Lo staff dispone della deroga esplicita:
+
+```text
+.war ID deroga @utente Alpha Medico "Affiancamento con un medico qualificato"
+```
+
+La motivazione è obbligatoria, entro 200 caratteri. La deroga assegna il posto e resta nel registro, ma non concede la qualifica Fluxer.
+
+Un errore nella lettura dei ruoli o una qualifica non configurata blocca la modifica anche in modalità consigliata. Cambiare requisito verifica l'occupante attuale e cancella la precedente deroga; lasciare o spostare l'utente elimina la sua deroga. La revoca successiva di una qualifica non espelle automaticamente chi è già iscritto.
+
+## Svolgimento e chiusura
+
+```text
+.war ID blocca
+.war ID sblocca
+.war ID avvia
+.war ID obiettivo INDICE "in corso"
+.war ID obiettivo INDICE completato
+.war ID termina Obiettivi raggiunti
+.war ID annulla Motivo dell'annullamento
+```
+
+Il ciclo ordinario è **preparazione → iscrizioni aperte → bloccata → in corso → conclusa**. `sblocca` riapre una missione bloccata; `avvia` richiede il blocco. `annulla` chiude una missione non ancora conclusa o annullata.
+
+Per gli obiettivi scegli `"da fare"`, `"in corso"`, `completato` o `fallito`. `INDICE` è la posizione dell'obiettivo nella scheda, a partire da 1, e non l'ID della missione.
+
+Mantieni esito e motivo nel testo di chiusura per rendere leggibile lo storico. La scheda conclusa resta consultabile e non accetta ulteriori modifiche operative. La conclusione non assegna XP, qualifiche o completamenti al roster: disponi dei relativi comandi nelle guide dedicate.
+
+## Pubblicazione e recupero
+
+PostgreSQL conserva dati, audit e ID dei messaggi. Il publisher riprova periodicamente gli aggiornamenti rimasti pendenti; il limite della scheda è 3800 caratteri prima del marcatore finale.
+
+Se una scheda viene cancellata, **la cancellazione viene rilevata al successivo aggiornamento effettivo**, tramite HTTP 404; il ciclo seguente la ripubblica con un nuovo ID messaggio. `mostra` da solo non forza questo processo. Le schede già concluse non vengono controllate continuamente se non hanno aggiornamenti pendenti.
+
+Per un invio dall'esito incerto, cerca prima il messaggio nel canale. Se esiste, disponi del recupero staff:
+
+```text
+.war ID collega ID_MESSAGGIO
+```
+
+Il bot controlla autore e marcatore dell'operazione. Se il messaggio non esiste, non disponi di un comando pubblico equivalente ad `absent`: occorre una riconciliazione amministrativa mirata del record, dopo avere accertato l'assenza del messaggio. Mantieni la prenotazione finché l'esito non è chiarito.
+
+Comandi e risposte restano messaggi separati dalla scheda: questa versione non applica una pulizia automatica dei messaggi degli utenti.
