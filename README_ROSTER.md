@@ -30,6 +30,8 @@ Tutti i comandi roster e registro missioni sono riservati allo staff umano.
 .roster sync
 .roster refresh @utente
 ```
+![alt text](mermaid-diagram.png)
+Dopo la rimozione dell’ultimo collegamento, il ciclo completo elimina la scheda; lo storico resta conservato.
 
 Scegli un giocatore già rilevato dal monitor. Con più identità collegate allo stesso ID Fluxer ottieni una sola scheda aggregata.
 
