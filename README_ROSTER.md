@@ -30,9 +30,6 @@ Tutti i comandi roster e registro missioni sono riservati allo staff umano.
 .roster sync
 .roster refresh @utente
 ```
-![alt text](mermaid-diagram.png)
-Dopo la rimozione dell’ultimo collegamento, il ciclo completo elimina la scheda; lo storico resta conservato.
-
 Scegli un giocatore già rilevato dal monitor. Con più identità collegate allo stesso ID Fluxer ottieni una sola scheda aggregata.
 
 Il primo ciclo parte all'avvio del bot; quelli successivi rispettano `interval_seconds`, pari a 12 ore nella configurazione distribuita. `sync` aggiorna tutto, `refresh` il membro scelto. Le registrazioni sono salvate subito; la scheda viene aggiornata al ciclo successivo, salvo aggiornamento manuale.

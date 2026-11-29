@@ -25,6 +25,15 @@ def target(value):
     return match.group(1) or match.group(2)
 
 
+def ordered_names(items, order=None):
+    """Keep explicit JSON array order; append legacy/unlisted dictionary keys."""
+    names = []
+    for name in list(order or []) + list(items):
+        if name in items and name not in names:
+            names.append(name)
+    return names
+
+
 def render(m):
     if m.get('kind') == 'training':
         from fluxer.training import render_training
@@ -34,9 +43,11 @@ def render(m):
              f"**Briefing:** {clean(m.get('briefing', 'Da compilare'))}", '**Obiettivi**']
     for i, obj in enumerate(m['objectives'], 1):
         lines.append(f"{i}. [{obj['status']}] {clean(obj['text'])}")
-    for squad, data in m['squads'].items():
+    for squad in ordered_names(m['squads'], m.get('squad_order')):
+        data = m['squads'][squad]
         lines.append(f'\n**{clean(squad)}** ({data["capacity"]} posti)')
-        for role, uid in data['slots'].items():
+        for role in ordered_names(data['slots'], data.get('slot_order')):
+            uid = data['slots'][role]
             requirement = data.get('requirements', {}).get(role)
             mode = data.get('requirement_modes', {}).get(role, 'obbligatoria')
             suffix = f' · Qualifica {mode}: {clean(requirement)}' if requirement else ''
@@ -116,10 +127,14 @@ def apply(current, args, actor, staff, qualifications=None, member_lookup=None, 
     if action == 'crea':
         if not a:
             raise ValueError('Uso: .war crea "Titolo"')
-        m = dict(title=' '.join(a), status='preparazione', squads={}, objectives=[], reserves=[])
+        m = dict(title=' '.join(a), status='preparazione', squads={}, squad_order=[], objectives=[], reserves=[])
     else:
         if not m or m['status'] in CLOSED:
             raise ValueError('Nessuna missione attiva.')
+        # JSONB objects do not preserve insertion order. Persist arrays instead.
+        m['squad_order'] = ordered_names(m['squads'], m.get('squad_order'))
+        for data in m['squads'].values():
+            data['slot_order'] = ordered_names(data['slots'], data.get('slot_order'))
         if action in PUBLIC and m['status'] != 'iscrizioni aperte':
             raise ValueError('Le modifiche dei giocatori sono chiuse.')
         if action in {'titolo', 'briefing', 'gioco', 'data'} and a:
@@ -135,12 +150,37 @@ def apply(current, args, actor, staff, qualifications=None, member_lookup=None, 
             name, capacity = a[1], int(a[2])
             if name in m['squads'] or not 1 <= capacity <= 32:
                 raise ValueError('Squadra già presente oppure capienza fuori intervallo 1–32.')
-            m['squads'][name] = dict(capacity=capacity, slots={})
-        elif action == 'ruolo' and len(a) == 3 and a[0] == 'aggiungi':
+            m['squads'][name] = dict(capacity=capacity, slots={}, slot_order=[])
+            m['squad_order'].append(name)
+        elif action == 'ruolo' and a and a[0] == 'aggiungi':
+            if len(a) < 3:
+                raise ValueError('Uso: .war ID ruolo aggiungi Squadra Ruolo 1; Ruolo 2')
             data = m['squads'].get(a[1])
-            if data is None or a[2] in data['slots'] or len(data['slots']) >= data['capacity']:
-                raise ValueError('Squadra assente, ruolo duplicato o capienza raggiunta.')
-            data['slots'][a[2]] = None
+            roles = [name.strip() for name in ' '.join(a[2:]).split(';')]
+            if data is None:
+                raise ValueError('Squadra inesistente; usa .war mostra.')
+            if any(not name for name in roles):
+                raise ValueError('Nome ruolo vuoto: inserisci un nome tra ogni separatore ;. Nessun ruolo aggiunto.')
+            if len(set(roles)) != len(roles) or any(name in data['slots'] for name in roles):
+                raise ValueError('Ruolo duplicato nella lista o già presente nella squadra. Nessun ruolo aggiunto.')
+            if len(data['slots']) + len(roles) > data['capacity']:
+                raise ValueError('Capienza della squadra superata. Nessun ruolo aggiunto.')
+            for role in roles:
+                data['slots'][role] = None
+                data['slot_order'].append(role)
+        elif action == 'ruolo' and a and a[0] == 'rimuovi':
+            if len(a) != 3:
+                raise ValueError('Uso: .war ID ruolo rimuovi Squadra Ruolo')
+            squad, role = a[1:]
+            data = m['squads'].get(squad)
+            if data is None or role not in data['slots']:
+                raise ValueError('Squadra o ruolo inesistente; usa .war mostra.')
+            if data['slots'][role] is not None:
+                raise ValueError('Posto occupato: sposta il giocatore oppure usa .war ID rimuovi @utente prima di eliminare il ruolo.')
+            del data['slots'][role]
+            data['slot_order'].remove(role)
+            for key in ('requirements', 'requirement_modes', 'waivers'):
+                data.get(key, {}).pop(role, None)
         elif action == 'ruolo' and len(a) in {4, 5} and a[0] == 'requisito':
             squad, role, requested = a[1:4]
             mode = a[4] if len(a) == 5 else default_mode
@@ -244,6 +284,8 @@ HELP = '''**War Room — più operazioni, modalità mista**
 `.war ID gioco arma3|reforger` / `.war ID data 2026-10-17 21:30`
 `.war ID squadra crea Alpha 4`
 `.war ID ruolo aggiungi Alpha "Fuciliere 1"`
+`.war ID ruolo aggiungi Alpha Caposquadra; Medico; Fuciliere 1; Fuciliere 2` — inserimento multiplo, in ordine.
+`.war ID ruolo rimuovi Alpha "Fuciliere 1"` — elimina un posto libero e il suo requisito.
 `.war qualifiche` — elenco qualifiche configurate.
 `.war ID ruolo requisito Alpha Medico "Medico" [consigliata|obbligatoria]`
 `.war ID ruolo requisito Alpha Medico nessuno` — rimuove il requisito.
@@ -255,7 +297,8 @@ HELP = '''**War Room — più operazioni, modalità mista**
 `.war ID termina <esito>` / `.war ID annulla <motivo>`
 `.war ID collega ID_MESSAGGIO` — recupera un invio incerto.
 Sostituisci ID con l'ID dell'operazione. Con una sola operazione attiva puoi ometterlo.
-Nomi con spazi tra virgolette. Un posto per persona in ciascuna operazione.'''
+Nomi con spazi tra virgolette; nell'aggiunta multipla separa i posti con ; (riservato come separatore).
+I posti mantengono l'ordine inserito. Un posto per persona in ciascuna operazione.'''
 
 
 def parse_args(raw):
@@ -480,4 +523,3 @@ class WarRoom:
             finally:
                 conn.rollback()
                 conn.execute('SELECT pg_advisory_unlock(hashtext(%s))', ('drv-war:' + self.c.guild,))
-
