@@ -58,8 +58,6 @@ sudo -u drvbot ./venv/bin/python -m pip install --upgrade pip
 sudo -u drvbot ./venv/bin/python -m pip install -r requirements.txt
 ```
 
-Per un repository privato occorre un accesso GitHub autorizzato per l'operazione di clone. Mantieni token e password fuori dagli URL e dai file versionati. Se scegli PostgreSQL remoto, puoi omettere il pacchetto server locale.
-
 ## 3. Predisponi il database del bot
 
 Mantieni il database del bot separato da quello interno di Fluxer. Su PostgreSQL locale:
@@ -179,3 +177,9 @@ sudo journalctl -u drv-bot -u drv-fluxer-bot -n 60 --no-pager
 Nel canale comandi ottieni la guida con `.help` e le presenze con `.players`. Quando il monitor ha rilevato un giocatore, collega la sua identità con `.bind` oppure, se il roster è attivo, con `.roster bind`.
 
 Procedi quindi con le guide dedicate: scegli i gradi, attiva il roster, predisponi le qualifiche e organizza missioni e corsi. Mantieni una copia di PostgreSQL, `.env`, configurazioni e directory `state/`: insieme contengono impostazioni, registri e riferimenti ai messaggi persistenti.
+
+## Offri un caffè o qualche token IA
+
+Se il progetto ti è utile, puoi sostenere il tempo di sviluppo e i costi degli strumenti IA. Le donazioni sono volontarie e non sbloccano funzioni di gioco.
+
+[![Offri un caffè o token IA](diagrams/donate.svg)](https://paypal.me/giagno)
