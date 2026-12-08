@@ -183,3 +183,9 @@ Procedi quindi con le guide dedicate: scegli i gradi, attiva il roster, predispo
 Se il progetto ti è utile, puoi sostenere il tempo di sviluppo e i costi degli strumenti IA. Le donazioni sono volontarie e non sbloccano funzioni di gioco.
 
 [![Offri un caffè o token IA](diagrams/donate.svg)](https://paypal.me/giagno)
+
+## Contatti
+
+Se avete domande o richieste potete accedere al nostro canale:
+
+https://chat.drunkenreapersveterans.org/
