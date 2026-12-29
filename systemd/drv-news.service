@@ -1,0 +1,23 @@
+[Unit]
+Description=DRV Fluxer News Feed
+After=network-online.target postgresql.service drv-fluxer-bot.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=drvbot
+Group=drvbot
+WorkingDirectory=/opt/drv-bot
+# Configurare in .env anche le variabili locali della unit originale.
+EnvironmentFile=/opt/drv-bot/.env
+ExecStart=/opt/drv-bot/venv/bin/python /opt/drv-bot/news_main.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

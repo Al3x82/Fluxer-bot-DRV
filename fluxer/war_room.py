@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 log = logging.getLogger('drv-war')
 CLOSED = {'conclusa', 'annullata'}
-PUBLIC = {'partecipa', 'riserva', 'lascia'}
+PUBLIC = {'entra', 'partecipa', 'riserva', 'lascia'}
 
 
 def clean(value):
@@ -110,7 +110,7 @@ def require_qualification(name, uid, qualifications, member_lookup):
         raise MissingQualification(f'Utente {uid}: manca la qualifica {clean(name)} richiesta per questo posto. Contatta lo staff per l’addestramento.')
 
 
-def apply(current, args, actor, staff, qualifications=None, member_lookup=None, default_mode='obbligatoria'):
+def apply(current, args, actor, staff, qualifications=None, member_lookup=None, default_mode='obbligatoria', recipient=target):
     """Pure transition: invalid operations never change the original state."""
     qualifications = qualifications or {}
     if current and current.get('kind') == 'training':
@@ -219,7 +219,7 @@ def apply(current, args, actor, staff, qualifications=None, member_lookup=None, 
         elif action in {'partecipa', 'assegna', 'deroga'}:
             if (action == 'deroga' and len(a) < 4) or (action != 'deroga' and len(a) != (3 if action == 'assegna' else 2)):
                 raise ValueError('Uso: .war partecipa Squadra Ruolo / .war assegna @utente Squadra Ruolo')
-            uid = target(a.pop(0)) if action in {'assegna', 'deroga'} else actor
+            uid = recipient(a.pop(0)) if action in {'assegna', 'deroga'} else actor
             squad, role = a[:2]
             reason = ' '.join(a[2:]).strip() if action == 'deroga' else ''
             if action == 'deroga' and (not reason or len(reason) > 200):
@@ -253,7 +253,7 @@ def apply(current, args, actor, staff, qualifications=None, member_lookup=None, 
         elif action == 'lascia' and not a:
             remove_user(m, actor)
         elif action == 'rimuovi' and len(a) == 1:
-            remove_user(m, target(a[0]))
+            remove_user(m, recipient(a[0]))
         elif action in {'apri', 'sblocca', 'blocca', 'avvia', 'termina', 'annulla'}:
             transitions = {'apri': ({'preparazione', 'bloccata'}, 'iscrizioni aperte'),
                            'sblocca': ({'bloccata'}, 'iscrizioni aperte'),
@@ -278,6 +278,7 @@ HELP = '''**War Room — più operazioni, modalità mista**
 `.war crea "Titolo"` — crea una nuova operazione e restituisce il suo ID.
 `.war lista [pagina]` — operazioni attive; `.war storico [pagina]` — tutte.
 `.war ID mostra` (anche `.war mostra ID`)
+`.war ID entra N` — posto numerato. Destinatari staff: @utente oppure DRV-000001.
 `.war ID partecipa Alpha Medico` / `.war ID riserva` / `.war ID lascia`
 **Organizzatori**
 `.war ID titolo <testo>` / `.war ID briefing <testo>`
@@ -407,6 +408,7 @@ class WarRoom:
         raw = str(message.get('content') or '').split(maxsplit=1)
         mission_id, args = parse_args(raw[1] if len(raw) > 1 else '')
         action = args[0]
+        import war_shared as shared
         if action == 'aiuto':
             return HELP.replace('.war', self.c.commands.prefix + 'war')
         if action == 'qualifiche':
@@ -439,8 +441,9 @@ class WarRoom:
                     'SELECT 1 FROM drv_war_audit WHERE message_id=%s', (mid,)).fetchone():
                 return 'Comando già registrato.'
             row = select_mission(conn, self.c.guild, mission_id, action)
+            lookup = shared.directory(conn, self.c.guild)
             if action == 'mostra':
-                return (render(row['data']) + f"\nOperazione #{row['id']}") if row else 'Nessuna operazione.'
+                return (shared.board(row['data'], lookup[1], row['id']) + f"\nOperazione #{row['id']}") if row else 'Nessuna operazione.'
             mid = str(message.get('id') or '')
             if not mid:
                 raise ValueError('ID messaggio mancante.')
@@ -455,12 +458,12 @@ class WarRoom:
                     raise ValueError('Il messaggio non appartiene a questa operazione e al bot.')
                 conn.execute('UPDATE drv_war_missions SET message_id=%s,publishing=FALSE,dirty=TRUE WHERE id=%s', (args[1], row['id']))
             else:
-                if action in {'assegna', 'deroga'} and staff and len(args) >= 2:
+                if action in {'assegna', 'deroga'} and staff and len(args) >= 2 and not args[1].lower().startswith('drv-'):
                     member = self.c.member(target(args[1]))
                     if (member.get('user') or {}).get('bot'):
                         raise ValueError('Non puoi assegnare un bot.')
-                data = apply(row['data'] if row else None, args, actor, staff,
-                             self.qualifications, self.c.member, self.default_mode)
+                data = shared.transition(row['data'] if row else None, args, 'fluxer', actor, staff,
+                                         lookup, self.qualifications, self.default_mode)
                 if action == 'crea':
                     row = conn.execute('INSERT INTO drv_war_missions(guild,channel,data) VALUES (%s,%s,%s::jsonb) RETURNING *',
                                        (self.c.guild, self.channel, json.dumps(data))).fetchone()
@@ -485,10 +488,12 @@ class WarRoom:
             conn.execute('SELECT pg_advisory_lock(hashtext(%s))', ('drv-war:' + self.c.guild,))
             try:
                 rows = conn.execute('SELECT * FROM drv_war_missions WHERE guild=%s AND dirty ORDER BY id', (self.c.guild,)).fetchall()
+                import war_shared as shared
+                names = shared.directory(conn, self.c.guild)[1] if rows else {}
                 failures = []
                 for row in rows:
                     try:
-                        body = {'content': render(row['data']) + f"\nOperazione #{row['id']}", 'allowed_mentions': {'parse': []}}
+                        body = {'content': shared.board(row['data'], names, row['id']) + f"\nOperazione #{row['id']}", 'allowed_mentions': {'parse': []}}
                         path = f"/channels/{row['channel']}/messages"
                         if row['message_id']:
                             try:

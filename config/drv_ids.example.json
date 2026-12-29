@@ -1,0 +1,31 @@
+{
+  "fluxer_guild": "",
+  "fluxer_war": "",
+  "discord_war": "",
+  "discord_guild": "",
+  "discord_xp": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+  ],
+  "fluxer_qualifications": {
+    "Caposquadra": "",
+    "Ingegnere": "",
+    "Medico": "",
+    "Mitragliere": "",
+    "Comandante": "",
+    "Granatiere": "",
+    "Operatore AC/AA": "",
+    "Operatore UAV": "",
+    "Pilota Veicolo Tattico": "",
+    "Pilota di Velivolo": ""
+  },
+  "initial_medic": ""
+}

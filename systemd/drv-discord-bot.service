@@ -1,0 +1,27 @@
+[Unit]
+Description=DRV Discord Bot
+After=network-online.target drv-bot.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=drvbot
+Group=drvbot
+WorkingDirectory=/opt/drv-bot
+EnvironmentFile=/opt/drv-bot/drv-discord.env
+EnvironmentFile=/etc/drv-identity.env
+StateDirectory=drv-discord
+ExecStartPre=/opt/drv-bot/venv/bin/python -B discord_main.py --check
+ExecStart=/opt/drv-bot/venv/bin/python -Bu discord_main.py
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+InaccessiblePaths=-/opt/drv-bot/.env
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

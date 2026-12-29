@@ -1,5 +1,14 @@
 """Roster regression tests: simulated REST, persistent store boundary."""
 import threading
+import json
+from test_cards import DB
+
+class CardDB(DB):
+    def execute(self,q,a=()):
+        if q.startswith("SET TRANSACTION"):
+            return
+        return super().execute(q.replace("::jsonb",""),a)
+
 import unittest
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -35,9 +44,14 @@ class RosterTests(unittest.TestCase):
     def setUp(self):
         s = self.s = RosterService.__new__(RosterService)
         s.guild='100'; s.channel='300'; s.store=MemoryStore(); s._stop=threading.Event()
+        self.db=s.store.db=CardDB()
+        self.addCleanup(self.db.db.close)
+        self.db.db.executescript("""
+            DELETE FROM drv_members WHERE drv_id=7;
+            UPDATE drv_identities SET account_id='200' WHERE drv_id=2;
+            CREATE TABLE drv_card_feed(guild,drv_id,payload,digest,PRIMARY KEY(guild,drv_id));
+        """)
         s.commands=Mock()
-        s.commands.links.unified_rank_for_user.return_value={'rank':3}
-        s.commands.profile_text.return_value='🏅 **Profilo DRV**\nXP totali: 123\nArma 3: Alex\nReforger: Alex2'
         s.community=Mock(client=SimpleNamespace(bot_user_id='900'))
         s.community.training.current_qualifications.return_value=[]
         s.community.context.return_value=('800','400')
@@ -56,7 +70,7 @@ class RosterTests(unittest.TestCase):
     def mutations(self): return [c for c in self.calls if c[0]!='GET']
     def test_create_then_edit_same_id_after_restart(self):
         self.s.sync()
-        self.assertEqual(self.s.store.rows['200']['message_id'],'500')
+        self.assertEqual(self.db.execute('SELECT message_id FROM drv_card_delivery WHERE drv_id=2').fetchone()['message_id'],'500')
         self.calls.clear()
         # A restarted service retains the database mapping, not an in-memory message cache.
         self.s.sync()
@@ -64,22 +78,49 @@ class RosterTests(unittest.TestCase):
     def test_two_game_profiles_still_one_card(self):
         self.s.sync()
         self.assertEqual(len(self.mutations()),1)
-        text=self.mutations()[0][2]['content']
+        text=json.dumps(self.mutations()[0][2])
         self.assertIn('Arma 3',text); self.assertIn('Reforger',text)
     def test_deleted_message_recreated(self):
         self.s.sync(); self.calls.clear(); self.api_failure=('PATCH',APIError(404))
         self.s.sync()
         self.assertEqual([c[0] for c in self.mutations()],['PATCH','POST'])
+    def test_legacy_replacement_updates_both_ids(self):
+        self.db.execute("CREATE TABLE drv_roster_messages(guild_id,channel_id,user_id,message_id,status)")
+        self.db.execute("INSERT INTO drv_roster_messages VALUES('100','300','200','444','active')")
+        self.s.store.reserve('100','300','200')
+        self.s.store.save_message('100','300','200','444')
+        self.api_failure=('PATCH',APIError(404))
+        self.assertIn('1 aggiornate',self.s.sync())
+        for table in ('drv_roster_messages','drv_card_delivery'):
+            self.assertEqual(self.db.execute('SELECT message_id FROM '+table).fetchone()['message_id'],'500')
+
+    def test_uncertain_replacement_not_repeated(self):
+        self.s.sync()
+        api=self.s.community.api.side_effect
+        def fail(method,path,body=None):
+            if method=='PATCH':
+                raise APIError(404)
+            if method=='POST':
+                raise TimeoutError()
+            return api(method,path,body)
+        self.s.community.api.side_effect=fail
+        with self.assertLogs('drv-roster',level='ERROR'):
+            self.s.sync()
+        self.s.community.api.side_effect=api
+        self.calls.clear()
+        self.assertIn('1 da verificare',self.s.sync())
+        self.assertEqual(self.mutations(),[])
+
     def test_forbidden_edit_never_recreates(self):
         self.s.sync(); self.calls.clear(); self.api_failure=('PATCH',APIError(403))
         with self.assertLogs('drv-roster',level='ERROR'): self.s.sync()
         self.assertEqual([c[0] for c in self.mutations()],['PATCH'])
-        self.assertEqual(self.s.store.rows['200']['message_id'],'500')
+        self.assertEqual(self.db.execute('SELECT message_id FROM drv_card_delivery WHERE drv_id=2').fetchone()['message_id'],'500')
     def test_ambiguous_send_is_not_repeated(self):
         self.api_failure=('POST',TimeoutError())
         with self.assertLogs('drv-roster',level='ERROR'): self.s.sync()
         self.calls.clear(); self.api_failure=None
-        self.assertIn('1 invii da verificare',self.s.sync())
+        self.assertIn('1 da verificare',self.s.sync())
         self.assertEqual(self.mutations(),[])
     def test_cross_process_lock(self):
         self.s.store.available=False; self.s.sync(); self.assertEqual(self.mutations(),[])
@@ -90,17 +131,23 @@ class RosterTests(unittest.TestCase):
         self.msg['author']['bot']=True
         with self.assertRaises(ValueError): self.s.handle(self.msg,'roster',['sync'])
         self.assertEqual(self.mutations(),[])
-    def test_unbind_removes_card(self):
-        self.s.sync(); self.calls.clear(); self.s.store.bound=[]; self.s.sync()
-        self.assertEqual([c[0] for c in self.mutations()],['DELETE'])
-        self.assertEqual(self.s.store.rows,{})
+    def test_unbind_preserves_unmatched_legacy_card(self):
+        self.s.store.reserve('100','300','200')
+        self.s.store.save_message('100','300','200','500')
+        self.s.sync()
+        self.calls.clear()
+        self.db.execute("DELETE FROM drv_identities WHERE account_id='200'")
+        with self.assertRaisesRegex(ValueError,'Nessuna cancellazione'):
+            self.s.sync()
+        self.assertEqual(self.mutations(),[])
+        self.assertEqual(self.s.store.rows['200']['message_id'],'500')
     def test_unbound_refresh_rejected(self):
         with self.assertRaises(ValueError): self.s.sync('999')
     def test_wrong_guild_rejected(self):
         self.s.community.api.side_effect=lambda *a: {'guild_id':'999','type':0}
         with self.assertRaises(ValueError): self.s.sync()
     def test_db_error_does_not_delete_cards(self):
-        self.s.sync(); self.calls.clear(); self.s.store.users=Mock(side_effect=RuntimeError())
+        self.s.sync(); self.calls.clear(); self.db.execute=Mock(side_effect=RuntimeError())
         with self.assertRaises(RuntimeError): self.s.sync()
         self.assertEqual(self.mutations(),[])
     def test_registration_has_no_implicit_publish(self):

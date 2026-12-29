@@ -106,73 +106,93 @@ class RosterService:
         if str(channel.get('guild_id')) != self.guild or channel.get('type') != 0:
             raise ValueError('Il roster deve essere un canale testuale della community configurata.')
 
+    def _deliver_card(self, db, n, payload, send, existing):
+        from drv_cards import deliver
+        key = ('fluxer', self.guild, self.channel, n)
+        missing = []
+        def attempt(mid, body):
+            try:
+                return send(mid, body)
+            except Exception as exc:
+                if mid and getattr(exc, 'status_code', None) == 404:
+                    missing.append(mid)
+                raise
+
+        try:
+            return deliver(db, key, payload, attempt, existing=existing)
+        except Exception:
+            if not missing:
+                raise
+        # The channel must still exist. Reserve before POST to avoid duplicates.
+        self.validate_channel()
+        where = " WHERE platform=%s AND guild=%s AND channel=%s AND drv_id=%s"
+        with db.connection() as conn:
+            reserved = conn.execute("UPDATE drv_card_delivery SET message_id=NULL,digest=NULL"
+                + where + " AND message_id=%s RETURNING drv_id", (*key, missing[0])).fetchone()
+            if not reserved:
+                return 'pending'
+            conn.commit()
+        new_id = str(send(None, payload)['id'])
+        if not new_id.isdecimal():
+            raise ValueError('ID messaggio mancante')
+        with db.connection() as conn:
+            if not conn.execute("UPDATE drv_card_delivery SET message_id=%s"
+                    + where + " AND message_id IS NULL RETURNING drv_id", (new_id,*key)).fetchone():
+                raise ValueError('Prenotazione scheda cambiata')
+            if existing:
+                if not conn.execute("""UPDATE drv_roster_messages SET message_id=%s
+                        WHERE guild_id=%s AND channel_id=%s AND message_id=%s AND status='active'
+                        RETURNING user_id""", (new_id,self.guild,self.channel,existing)).fetchone():
+                    raise ValueError('Scheda storica cambiata')
+            conn.commit()
+        return 'sent'
+
     def sync(self, target=None):
         self.validate_channel()
         with self.store.lock(self.guild) as acquired:
             if not acquired:
                 return 'Sincronizzazione roster già in corso.'
-            users = set(self.store.users())
-            if target and target not in users:
-                raise ValueError('Utente non bindato.')
-            cards = {r['user_id']: r for r in self.store.cards(self.guild, self.channel)}
-            updated = failed = pending = 0
-            for user in sorted(users if target is None else {target}):
+            from drv_cards import members,render,save_feed
+            db=self.store.db
+            with db.connection() as conn:
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                people=members(conn,self.guild)
+            cards={r['user_id']:r for r in self.store.cards(self.guild,self.channel)}
+            matched={m['fx'] for m in people.values()}
+            if set(cards)-matched:
+                raise ValueError('Schede Fluxer senza DRV ID. Nessuna cancellazione.')
+            if target and target not in matched:
+                raise ValueError('Profilo Fluxer non associato a un DRV ID.')
+            updated=failed=pending=0
+            def send(mid,payload):
+                path=f'/channels/{self.channel}/messages'
+                return self.community.api('PATCH' if mid else 'POST',path+('/'+mid if mid else ''),payload)
+            for n,m in people.items():
                 if self._stop.is_set():
                     break
-                card = cards.get(user)
-                if card and card['status'] != 'active':
-                    pending += 1
+                user=m['fx']
+                if target and user!=target:
                     continue
                 try:
-                    try:
-                        member = self.community.member(user)
-                    except Exception as exc:
-                        if getattr(exc, 'status_code', None) == 404:
-                            continue  # Not a current guild member; retain history.
-                        raise
-                    if (member.get('user') or {}).get('bot'):
-                        continue
-                    profile = self.commands.profile_text(user)
-                    rank = self.commands.links.unified_rank_for_user(user)
-                    if rank:
-                        profile += f"\n🏆 Posizione DRV: #{int(rank['rank'])}"
-                    qualifications = self.community.training.current_qualifications(member)
-                    payload = render_card(user, profile, self.store.awards(self.guild, user), qualifications)
-                    if card:
-                        path = f"/channels/{self.channel}/messages/{card['message_id']}"
-                        try:
-                            self.community.api('PATCH', path, payload)
-                        except Exception as exc:
-                            if getattr(exc, 'status_code', None) != 404:
-                                raise
-                            # Confirm the channel still exists before discarding its message ID.
-                            self.validate_channel()
-                            self.store.forget(self.guild, self.channel, user)
-                            card = None
-                    if not card:
-                        self.store.reserve(self.guild, self.channel, user)
-                        result = self.community.api('POST', f'/channels/{self.channel}/messages', payload)
-                        self.store.save_message(self.guild, self.channel, user, str(result['id']))
-                    updated += 1
-                except Exception:
-                    failed += 1
-                    log.exception('Scheda roster %s non aggiornata', user)
-            # Only a successful complete DB enumeration can identify removed bindings.
-            if target is None:
-                for user in set(cards) - users:
-                    card = cards[user]
-                    if card['status'] != 'active':
-                        pending += 1
-                        continue
-                    try:
-                        self.community.api('DELETE', f"/channels/{self.channel}/messages/{card['message_id']}")
-                    except Exception as exc:
-                        if getattr(exc, 'status_code', None) != 404:
-                            failed += 1
-                            log.exception('Rimozione scheda non bindata %s fallita', user)
+                    if user:
+                        member=self.community.member(user)
+                        if (member.get('user') or {}).get('bot'):
                             continue
-                    self.store.forget(self.guild, self.channel, user)
-            return f'Roster: {updated} schede aggiornate, {failed} errori, {pending} invii da verificare (.roster pending).'
+                    payload=render(m)
+                    card=cards.get(user)
+                    if card and (card['status']!='active' or not card['message_id']):
+                        pending+=1
+                        continue
+                    save_feed(db,self.guild,n,payload)
+                    result=self._deliver_card(db,n,payload,send,card['message_id'] if card else None)
+                    if result=='pending':
+                        pending+=1
+                    else:
+                        updated+=1
+                except Exception:
+                    failed+=1
+                    log.exception('Errore scheda DRV-%06d',n)
+            return f'Roster Fluxer: {updated} aggiornate, {failed} errori, {pending} da verificare.'
 
     def handle(self, message, command, args):
         actor, _ = self.community.context(message)
@@ -181,28 +201,8 @@ class RosterService:
         if self.store is None:
             raise ValueError('Abilita community.roster nella configurazione.')
         if command == 'roster':
-            if args and args[0] in ('bind', 'unbind'):
-                if len(args) < 3 or args[2].lower() not in ('arma3', 'reforger'):
-                    return 'Uso: .roster bind @utente <arma3|reforger> <nome> | .roster unbind @utente <arma3|reforger>'
-                user = target_id(args[1])
-                if args[0] == 'bind':
-                    if len(args) < 4:
-                        raise ValueError('Indica il nome del giocatore.')
-                    member = self.community.member(user)
-                    if (member.get('user') or {}).get('bot'):
-                        raise ValueError('Non puoi registrare un bot nel roster.')
-                    player = self.commands.links.find_player(args[2], ' '.join(args[3:]))
-                    if not player:
-                        raise ValueError('Giocatore non trovato nel database.')
-                    ok, error = self.commands.links.link(user,args[2],player)
-                    if not ok:
-                        raise ValueError(error or 'Collegamento non riuscito.')
-                else:
-                    if len(args) != 3:
-                        raise ValueError('Uso: .roster unbind @utente <arma3|reforger>')
-                    self.commands.links.unlink(user,args[2])
-                self.community.notify_log(f'Roster: {args[0]} {user} {args[2]}, staff {actor}.')
-                return 'Collegamento aggiornato. Usa .roster sync oppure attendi il prossimo ciclo.'
+            if args and args[0].casefold() in ("bind", "unbind"):
+                return "Gestione collegamenti tramite .drv associa e .drv scollega per gli alias abilitati."
             if args == ['sync']:
                 return self.sync()
             if len(args) == 2 and args[0] == 'refresh':
@@ -255,7 +255,7 @@ class RosterService:
         elif sub in ('complete','revoke'):
             targets = list(dict.fromkeys(target_id(a) for a in args[2:]))
             if sub == 'complete' and not set(targets).issubset(set(self.store.users())):
-                raise ValueError('Tutti i destinatari devono essere bindati; nessuna assegnazione effettuata.')
+                raise ValueError('Ogni destinatario deve avere un account Fluxer associato a un profilo DRV attivo; nessuna assegnazione effettuata.')
             values = (code,*targets)
         elif sub == 'sticker' and len(args) == 3:
             values = (code,badge_url(args[2]))

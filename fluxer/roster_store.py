@@ -48,8 +48,13 @@ class RosterStore:
 
     def users(self):
         with self.db.connection() as conn:
-            return [r['fluxer_user_id'] for r in conn.execute(
-                "SELECT DISTINCT fluxer_user_id FROM fluxer_player_links ORDER BY fluxer_user_id").fetchall()]
+            return [str(r["account_id"]) for r in conn.execute("""
+                SELECT DISTINCT i.account_id
+                FROM public.drv_identities i
+                JOIN public.drv_members m ON m.drv_id = i.drv_id
+                WHERE i.provider = 'fluxer' AND m.merged_into IS NULL
+                ORDER BY i.account_id
+            """).fetchall()]
 
     def cards(self, guild, channel):
         with self.db.connection() as conn:

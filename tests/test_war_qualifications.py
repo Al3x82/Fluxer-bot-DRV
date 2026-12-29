@@ -60,6 +60,10 @@ class Qualifications(unittest.TestCase):
         for command in ['partecipa Alpha Medico','assegna <@2> Alpha Medico']:
             conn.reset_mock()
             def execute(sql,params=None):
+                if 'FROM drv_members m' in sql:
+                    return [dict(drv_id=2, display_name='Alex',provider='fluxer',account_id='2')]
+                if 'FROM drv_qualifications' in sql:
+                    return []
                 r=Mock()
                 r.fetchone.return_value={'id':1,'data':self.m} if sql.startswith('SELECT * FROM drv_war_missions') else None
                 return r

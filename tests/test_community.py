@@ -55,6 +55,7 @@ class PlayersTests(unittest.TestCase):
 
 class CommunityTests(unittest.TestCase):
     def setUp(self):
+        self.users=self.enterContext(patch("drv_roles.fluxer_users"))
         s=self.service=CommunityService.__new__(CommunityService)
         s.guild='100'; s.client=Mock(bot_user_id='900'); s.commands=Mock(prefix='.',admin_ids={'800'})
         s.commands.is_admin.side_effect=lambda uid:uid=='800'
@@ -62,6 +63,7 @@ class CommunityTests(unittest.TestCase):
         s.role_cfg={'enabled':True,'level_role_ids':{n:str(1000+n) for n in range(1,11)}}
         s.ticket_cfg={'enabled':True,'category_id':'600'}; s.mod_cfg={'enabled':True}
         s.store=Mock(); s._role_lock=threading.Lock()
+        s.store.detached_role_users.return_value=[]
         s.roles=[{'id':'100','position':0,'permissions':'0'},{'id':'botrole','position':20,'permissions':str(ADMIN)},
                  {'id':'staffrole','position':15,'permissions':'0'},
                  *[{'id':str(1000+n),'position':n,'permissions':'0','managed':False} for n in range(1,11)]]
@@ -119,24 +121,37 @@ class CommunityTests(unittest.TestCase):
         self.service.store.tickets.assert_not_called()
     def test_roles_promote_only_managed_set(self):
         self.service.members['200']['roles']=['1001','unrelated']
-        self.service.store.role_users.return_value=[{'user_id':'200','xp':200,'identities':1}]
+        self.users.return_value=[{'user_id':'200','xp':200,'level':2}]
         self.assertIn('2 modifiche',self.service.sync_roles())
         self.assertEqual([(c.args[0],c.args[1]) for c in self.mutations()],[('PUT','/guilds/100/members/200/roles/1002'),('DELETE','/guilds/100/members/200/roles/1001')])
     def test_roles_no_change(self):
-        self.service.store.role_users.return_value=[{'user_id':'200','xp':0,'identities':1}]
+        self.users.return_value=[{'user_id':'200','xp':0,'level':1}]
         self.assertIn('0 modifiche',self.service.sync_roles()); self.assertEqual(self.mutations(),[])
     def test_roles_unlink_cleanup(self):
-        self.service.store.role_users.return_value=[{'user_id':'200','xp':0,'identities':0}]
-        self.service.sync_roles(); self.assertEqual(self.mutations()[0].args[0],'DELETE')
+        from fluxer.community_store import CommunityStore
+        from test_cards import DB
+        db=DB()
+        self.addCleanup(db.db.close)
+        db.execute("CREATE TABLE drv_role_members(guild_id,user_id,PRIMARY KEY(guild_id,user_id))")
+        db.execute("INSERT INTO drv_identities VALUES(2,'200','fluxer')")
+        self.service.store=CommunityStore(db)
+        self.users.return_value=[{'user_id':'200','level':1}]
+        self.service.sync_roles()
+        db.execute("DELETE FROM drv_identities WHERE account_id='200'")
+        self.users.return_value=[]
+        self.service.sync_roles()
+        self.assertEqual([(x.args[0],x.args[1]) for x in self.mutations()],
+                         [('DELETE','/guilds/100/members/200/roles/1001')])
+        self.assertEqual(self.service.store.detached_role_users('100'),[])
     def test_privileged_role_rejected(self):
         self.service.roles[-1]['permissions']=str(ADMIN)
         with self.assertRaises(ValueError): self.service.sync_roles()
-        self.service.store.role_users.assert_not_called()
+        self.users.assert_not_called()
     def test_incomplete_map_rejected(self):
         self.service.role_cfg['level_role_ids']={1:'1001'}
         with self.assertRaises(ValueError): self.service.sync_roles()
     def test_failed_promotion_keeps_previous(self):
-        self.service.store.role_users.return_value=[{'user_id':'200','xp':200,'identities':1}]
+        self.users.return_value=[{'user_id':'200','xp':200,'level':2}]
         orig=self.service.client.api_request.side_effect
         def fail(method,path,**kw):
             if method=='PUT': raise RuntimeError('simulated')
@@ -182,11 +197,15 @@ class DispatcherTests(unittest.TestCase):
     def setUp(self):
         self.bot=BotCommands.__new__(BotCommands); self.bot.prefix='.'; self.bot.allow_text_slash=True
         self.bot.community_config={}; self.bot.community=Mock(); self.bot.links=Mock()
-        self.bot.links.leaderboard.return_value=[]
+        self.bot.db=unittest.mock.MagicMock()
     def test_leaderboard_regression(self):
-        for text,server,limit in [('.leaderboard',None,10),('.top ARMA3 15','arma3',15),('.classifica 50',None,25)]:
-            self.bot.links.leaderboard.reset_mock(); self.bot.handle({'content':text})
-            self.bot.links.leaderboard.assert_called_once_with(server=server,limit=limit)
+        people={i:dict(display_name=str(i),xp=i,games={'arma3':i}) for i in range(1,31)}
+        with patch('drv_progress.settings',return_value=(400,'Europe/Rome',1800,10)), patch('drv_progress.snapshot',return_value=people):
+            for text,title,count in [('.leaderboard','Tutti i giochi',10),('.top ARMA3 15','Arma 3',15),('.classifica 25','Tutti i giochi',25)]:
+                result=self.bot.handle({'content':text})
+                self.assertIn(title,result)
+                self.assertEqual(len(result.splitlines())-1,count)
+            self.assertIn('Uso:',self.bot.handle({'content':'.classifica 50'}))
     def test_slash_same_handler(self):
         msg={'content':'/ticket open aiuto'}; self.bot.handle(msg)
         self.bot.community.handle.assert_called_once_with(msg,'ticket',['open','aiuto'])

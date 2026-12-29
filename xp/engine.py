@@ -195,6 +195,7 @@ class XPEngine:
             sessions = (
                 self.db.sync_game_sessions(
                     server=server,
+                    drv_engine=self,
                     players=players,
                     observed_at=observed_at,
                     max_credit_seconds=(
@@ -207,6 +208,8 @@ class XPEngine:
             )
 
             for session in sessions:
+                if session.get("_drv_handled"):
+                    continue
                 self._award_due_intervals(
                     session
                 )

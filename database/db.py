@@ -171,6 +171,7 @@ class Database:
             return False
 
         with self.connection() as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(42601177)")
             conn.execute(
                 """
                 INSERT INTO players(
@@ -519,6 +520,7 @@ class Database:
         observed_at,
         max_credit_seconds,
         max_gap_seconds,
+        drv_engine=None,
     ):
         server = str(server)
 
@@ -530,6 +532,8 @@ class Database:
         active_rows = []
 
         with self.connection() as conn:
+            if drv_engine is not None and present:
+                conn.execute("SELECT pg_advisory_xact_lock(42601177)")
             # Ogni giocatore rilevato da A2S deve esistere
             # immediatamente nella tabella players.
             #
@@ -622,6 +626,8 @@ class Database:
                     active_rows.append(cur.fetchone())
                     continue
 
+                if drv_engine is not None and observed_at <= row["last_seen_at"]:
+                    continue
                 gap = int(
                     max(
                         0,
@@ -704,6 +710,9 @@ class Database:
 
                 active_rows.append(cur.fetchone())
 
+            if drv_engine is not None:
+                from xp.drv_clock import apply_tick
+                apply_tick(conn,active_rows,existing,drv_engine)
             conn.commit()
 
         return active_rows

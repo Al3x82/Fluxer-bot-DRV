@@ -95,16 +95,18 @@ class CommunityStore:
         with self.db.connection() as conn:
             return conn.execute("SELECT id,actor_id,reason,created_at FROM drv_mod_actions WHERE guild_id=%s AND target_id=%s AND kind='warn' AND status='done' ORDER BY id DESC LIMIT 20", (guild, target)).fetchall()
 
-    def role_users(self, guild):
+    def detached_role_users(self, guild):
         with self.db.connection() as conn:
-            return conn.execute("""SELECT ids.user_id,COALESCE(SUM(p.xp),0) AS xp,
-                COUNT(l.external_id) AS identities FROM (
-                  SELECT fluxer_user_id AS user_id FROM fluxer_player_links
-                  UNION SELECT user_id FROM drv_role_members WHERE guild_id=%s
-                ) ids LEFT JOIN fluxer_player_links l ON l.fluxer_user_id=ids.user_id
-                LEFT JOIN players p ON p.external_id=l.external_id GROUP BY ids.user_id""", (guild,)).fetchall()
+            return [r["user_id"] for r in conn.execute("""
+                SELECT user_id FROM drv_role_members r WHERE guild_id=%s
+                AND NOT EXISTS (SELECT 1 FROM drv_identities i
+                    WHERE i.provider='fluxer' AND i.account_id=r.user_id)
+                """, (guild,))]
 
-    def remember_role_member(self, guild, user):
+    def track_role_user(self, guild, uid, active):
         with self.db.connection() as conn:
-            conn.execute("INSERT INTO drv_role_members(guild_id,user_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", (guild, user))
+            if active:
+                conn.execute("INSERT INTO drv_role_members(guild_id,user_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", (guild,uid))
+            else:
+                conn.execute("DELETE FROM drv_role_members WHERE guild_id=%s AND user_id=%s", (guild,uid))
             conn.commit()

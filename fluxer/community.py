@@ -231,7 +231,13 @@ class CommunityService:
                 if not data or data.get("managed") or int(data.get("permissions") or 0) != 0 or int(data.get("position") or 0) >= self.highest(roles, bot):
                     raise ValueError("I ruoli XP devono esistere, avere permessi zero, essere non gestiti e inferiori al ruolo del bot.")
             changed = errors = 0
-            for row in self.store.role_users(self.guild):
+            from drv_roles import fluxer_users
+
+            rows = list(fluxer_users(self.store.db, self.guild))
+            linked = {str(r["user_id"]) for r in rows}
+            detached = set(self.store.detached_role_users(self.guild)) - linked
+            rows.extend({"user_id": uid} for uid in sorted(detached))
+            for row in rows:
                 uid = str(row["user_id"])
                 if target and target != uid:
                     continue
@@ -240,14 +246,21 @@ class CommunityService:
                     if (member.get("user") or {}).get("bot"):
                         continue
                     current = {str(x) for x in member.get("roles", [])}
-                    desired = mapping[level_for_xp(int(row["xp"]))] if row["identities"] else None
-                    self.store.remember_role_member(self.guild, uid)
+                    if uid in detached:
+                        if uid not in self.store.detached_role_users(self.guild):
+                            continue
+                        desired = None
+                    else:
+                        desired = mapping[row["level"]]
+                        self.store.track_role_user(self.guild, uid, True)
                     if desired and desired not in current:
                         self.api("PUT", f"/guilds/{self.guild}/members/{uid}/roles/{desired}")
                         changed += 1
                     for role in sorted((current & set(mapping.values())) - ({desired} if desired else set())):
                         self.api("DELETE", f"/guilds/{self.guild}/members/{uid}/roles/{role}")
                         changed += 1
+                    if uid in detached:
+                        self.store.track_role_user(self.guild, uid, False)
                 except Exception as exc:
                     if getattr(exc, "status_code", None) != 404:
                         errors += 1

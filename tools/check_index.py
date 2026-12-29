@@ -26,6 +26,8 @@ def main():
             meta, raw = record.split(b"\t", 1)
             mode, oid, stage = meta.decode().split()
             name = raw.decode()
+            if name == "state/.gitkeep" and mode == "100644" and stage == "0" and not git("cat-file", "blob", oid):
+                continue
             if blocked.search(name) or stage != "0" or mode not in ("100644", "100755"):
                 errors.append(name)
                 continue

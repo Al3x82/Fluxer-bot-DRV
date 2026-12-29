@@ -516,6 +516,10 @@ class TrainingService:
         return '\n'.join(lines)
 
     def handle_qualifications(self, conn, args, actor, staff, private, mid):
+        import drv_qual
+        result = drv_qual.route(self, conn, args, actor, staff, private, mid)
+        if result is not None:
+            return result
         if not args or (len(args) == 1 and (args[0].isdecimal() or args[0].startswith('<@'))):
             uid = target(args[0]) if args else actor
             names = self.current_qualifications(self.human(uid))
@@ -565,6 +569,8 @@ class TrainingService:
             rows = conn.execute("SELECT * FROM drv_training_role_changes WHERE guild=%s AND status='pending' AND next_attempt<=now() ORDER BY id LIMIT 10", (self.c.guild,)).fetchall()
             for row in rows:
                 try:
+                    import drv_qual
+                    drv_owner = drv_qual.owner(conn, self.c.guild, row)
                     if self.catalog.get(row['qualification']) != row['role_id']:
                         raise ValueError('Mappatura qualifica cambiata: annullare la richiesta e ricrearla.')
                     roles, bot = self.c.bot_permission(MANAGE_ROLES)
@@ -581,6 +587,7 @@ class TrainingService:
                         verified = self.human(row['user_id'])
                         if not isinstance(verified.get('roles'), list) or (row['role_id'] in {str(r) for r in verified['roles']}) != row['desired']:
                             raise ValueError('Modifica inviata ma non ancora verificata su Fluxer.')
+                    drv_qual.verified(conn, self.c.guild, row, drv_owner)
                     conn.execute("UPDATE drv_training_role_changes SET status='done',attempts=attempts+1,error='',completed_at=now() WHERE id=%s", (row['id'],))
                     changed.add(row['user_id'])
                 except Exception as exc:

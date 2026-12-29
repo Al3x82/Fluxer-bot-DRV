@@ -1,0 +1,22 @@
+[Unit]
+Description=DRV Fluxer Command Bot
+After=network-online.target drv-bot.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=drvbot
+Group=drvbot
+WorkingDirectory=/opt/drv-bot
+EnvironmentFile=/opt/drv-bot/.env
+ExecStart=/opt/drv-bot/venv/bin/python /opt/drv-bot/bot_main.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

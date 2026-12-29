@@ -12,7 +12,6 @@ EnvironmentFile=/opt/drv-bot/.env
 ExecStart=/opt/drv-bot/venv/bin/python /opt/drv-bot/main.py
 Restart=always
 RestartSec=5
-
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
