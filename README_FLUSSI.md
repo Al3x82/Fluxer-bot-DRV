@@ -1,23 +1,37 @@
-# README_FLUSSO
+# Flussi operativi DRV
+
+[Indice](README.md) · [Roster](README_ROSTER.md) · [War Room](WAR_ROOM.md) · [Addestramento](ADDESTRAMENTO.md)
 
 Sostituisci ID, ID_CORSO, CODICE e @utente con i valori reali. I comandi nei riquadri vanno inviati uno alla volta.
 
 ## 1. Roster: collegamento e scheda del membro
 
-![alt text](mermaid-diagram.png)
+Lo staff sceglie un giocatore già rilevato dal monitor. Per i comandi completi consulta la [guida al roster](README_ROSTER.md#collega-e-aggiorna-le-schede).
+
+```mermaid
+flowchart TD
+    A[Giocatore rilevato] --> B[Lo staff collega il profilo con .roster bind]
+    B --> C[Sincronizzazione del roster]
+    C --> D[Una scheda per membro Fluxer]
+    D --> E[Lo staff rimuove un collegamento]
+    E --> F{Restano collegamenti?}
+    F -->|Sì| C
+    F -->|No| G[Rimozione della scheda al ciclo completo]
+```
 
 Dopo la rimozione dell’ultimo collegamento, il ciclo completo elimina la scheda; lo storico resta conservato.
 
 ## 2. War Room: preparazione della missione
 
-![alt text](mermaid-diagram2.png)
+![Preparazione della missione](diagrams/mermaid-diagram2.png)
 
 Puoi sostituire obbligatoria con consigliata. Per togliere il requisito:
-``` .war ID ruolo requisito Alpha Medico nessuno ```
+
+`.war ID ruolo requisito Alpha Medico nessuno`
 
 ## 3. War Room: iscrizioni e svolgimento
 
-![alt text](mermaid-diagram3.png)
+![Iscrizioni e svolgimento](diagrams/mermaid-diagram3.png)
 
 Comandi per correggere la formazione:
 | Azione | Comando |
@@ -32,20 +46,20 @@ Comandi per correggere la formazione:
 
 Prima crea i ruoli qualifica in Fluxer e inserisci i loro ID nel file di configurazione.
 
-![alt text](mermaid-diagram4.png)
+![Definizione del corso](diagrams/mermaid-diagram4.png)
 
 Per richiedere una qualifica d’ingresso, sostituisci `nessuno` con il nome di una qualifica configurata.
 
 ## 5. Training: organizzazione della sessione
 Un corso può generare più sessioni, ognuna con il proprio ID.
 
-![alt text](mermaid-diagram5.png)
+![Organizzazione della sessione](diagrams/mermaid-diagram5.png)
 
 L’assistente deve essere abilitato sul corso. Per rimuoverlo usa .training ID assistente nessuno. Durante le iscrizioni l’allievo può ritirarsi con `.training ID lascia`.
 
 ## 6. Valutazione e assegnazione della qualifica
 
-![alt text](mermaid-diagram6.png)
+![Valutazione e qualifica](diagrams/mermaid-diagram6.png)
 
 La qualifica viene richiesta all’esito `idoneo`, senza aspettare `termina`. La semplice partecipazione non assegna qualifiche.
 
@@ -66,6 +80,6 @@ La qualifica viene richiesta all’esito `idoneo`, senza aspettare `termina`. La
 
 ## 8. Missione conclusa → distintivo nel roster
 
-![alt text](mermaid-diagram8.png)
+![Registrazione della missione nel roster](diagrams/mermaid-diagram8.png)
 
 La registrazione nel roster è una decisione dello staff: `.war ID termina` non esegue automaticamente `.mission complete`. Per un evento che non deve incrementare le missioni completate scegli il tipo `event` al posto di `mission`.

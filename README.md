@@ -52,6 +52,7 @@ Le missioni e le sessioni non assegnano automaticamente XP o completamenti al ro
 
 | Guida | Contenuto |
 | --- | --- |
+| [Flussi operativi](README_FLUSSI.md) | Diagrammi di roster, missioni, corsi e qualifiche |
 | [Configurazione](README_CONFIGURAZIONE.md) | Ambiente, canali, permessi, monitor, ruoli e moduli opzionali |
 | [Comandi e progressione](README_COMANDI.md) | Profili, collegamenti, XP, classifiche, ticket e moderazione |
 | [Roster](README_ROSTER.md) | Schede, registro missioni/eventi e distintivi |
