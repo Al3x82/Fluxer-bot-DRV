@@ -1,0 +1,61 @@
+xp:
+  enabled: true
+  game_interval_minutes: 30
+  game_interval_xp: 10
+  session_max_credit_seconds: 30
+  session_max_gap_seconds: 90
+  daily_cap_timezone: Europe/Rome
+  daily_cap: 400
+rating:
+  enabled: true
+  initial: 1000
+  minimum: 0
+  maximum: 3000
+news:
+  enabled: true
+  interval: 300
+  sources: []
+community:
+  text_slash_aliases: true
+  state_max_age_seconds: 120
+  log_channel_id: ''
+  staff_role_ids: []
+  roster:
+    enabled: false
+    channel_id: ''
+    interval_seconds: 43200
+  roles:
+    enabled: false
+    interval_seconds: 300
+    level_role_ids:
+      1: ''
+      2: ''
+      3: ''
+      4: ''
+      5: ''
+      6: ''
+      7: ''
+      8: ''
+      9: ''
+      10: ''
+  war_room:
+    default_requirement_mode: consigliata
+    qualification_labels: {}
+    qualification_role_ids:
+      Caposquadra: ''
+      Ingegnere: ''
+      Medico: ''
+      Mitragliere: ''
+      Comandante: ''
+      Granatiere: ''
+      Operatore AC/AA: ''
+      Operatore UAV: ''
+      Pilota Veicolo Tattico: ''
+      Pilota di Velivolo: ''
+  training:
+    enabled: false
+  tickets:
+    enabled: false
+    category_id: ''
+  moderation:
+    enabled: false

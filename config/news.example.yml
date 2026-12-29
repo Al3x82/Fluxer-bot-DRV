@@ -1,0 +1,28 @@
+news:
+  enabled: false
+  poll_interval: 300
+  bootstrap_without_posting: true
+  max_age_hours: 72
+  max_posts_per_poll: 5
+  exclude_title_regex: ''
+  steam:
+    feeds: steam_community_announcements
+    fetch_count: 20
+    summary_length: 1000
+    sources:
+    - key: arma3
+      label: Arma 3
+      appid: 107410
+      enabled: true
+    - key: reforger
+      label: Arma Reforger
+      appid: 1874880
+      enabled: true
+  wordpress:
+    summary_length: 3000
+    sources:
+    - key: community
+      label: Bollettino
+      feed_url: https://example.org/feed/
+      enabled: false
+      timeout: 15

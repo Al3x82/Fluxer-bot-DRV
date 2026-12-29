@@ -1,22 +1,85 @@
-venv/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyo
+*.egg-info/
+build/
+dist/
 
+# Virtual environments
+venv/
+.venv/
+
+# Credentials and private configuration
 .env
 .env.*
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
 
-state/*.json
-state/*message_id*
+# Configuration templates
+!.env.example
+!*.env.example
 
-*.bak
-*.log
+# Runtime state
+/state/*
+!/state/.gitkeep
 
-.pytest_cache/
-.ruff_cache/
-
-.vscode/
-
-# Database SQLite e file temporanei/backup
+# Local databases
+*.sqlite
 *.sqlite3
 *.sqlite3-*
 *.sqlite3.bak*
+*.db-journal
+
+# Logs
+*.log
+
+# Backup and temporary files
+/backup/
+*.bak
+*.bak[0-9]*
+*.pre-*
+*.original.py
+*.tmp
+*.swp
+*~
+
+# Temporary deployment packages
+/DRV-*/
+
+# Testing and development
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Temporary installation files
+/tmp/
+
+/config/drv_ids.json
+
+/config/discord_qualification_roles.json
+
+# Local community configuration
+/config/config.yml
+/config/news.yml
+/config/welcome.txt
+
+/.env
+
+/drv-discord.env
+
+/state/
+
+/venv/
+
+/__pycache__/

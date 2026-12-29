@@ -1,0 +1,2 @@
+🍻 Benvenuto <@{user_id}>!
+Per presentarti e chiedere informazioni sul reclutamento scrivi in <#{recruitment_id}>.
