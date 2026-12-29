@@ -1,8 +1,10 @@
 # Configurazione DRV Bot
 
-[Torna all'installazione](README.md)
+[Indice DRV Community Bridge](README.md) · [Discord e identità](DISCORD.md)
 
-Mantieni le credenziali in `.env`, le regole operative in `config/config.yml`, le sorgenti news in `config/news.yml` e il testo di benvenuto in `config/welcome.txt`. Gli script non caricano automaticamente `.env`: le unità systemd lo leggono tramite `EnvironmentFile`.
+Prima di configurare i moduli, [crea i file locali dai modelli](CONFIGURAZIONE_LOCALE.md). Compila `config/drv_ids.json` per entrambe le piattaforme. Discord usa due [file ambiente dedicati](DISCORD.md).
+
+Per Fluxer mantieni le credenziali in `.env`, le regole operative in `config/config.yml`, le sorgenti news in `config/news.yml` e il testo di benvenuto in `config/welcome.txt`. Gli script non caricano automaticamente `.env`: le unità systemd lo leggono tramite `EnvironmentFile`.
 
 ## Ambiente e database
 

@@ -1,6 +1,6 @@
 # Addestramento DRV
 
-[Torna all'installazione](README.md) · [Configurazione](README_CONFIGURAZIONE.md) · [War Room](WAR_ROOM.md)
+[Indice DRV Community Bridge](README.md) · [Discord e identità](DISCORD.md) · [Configurazione](README_CONFIGURAZIONE.md) · [War Room](WAR_ROOM.md)
 
 Scegli un programma riutilizzabile, disponi un istruttore autorizzato e mantieni separate iscrizione, valutazione e qualifica ottenuta.
 

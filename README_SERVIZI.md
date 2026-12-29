@@ -1,62 +1,43 @@
 # Servizi, news, benvenuto e manutenzione
 
-[Torna all'installazione](README.md) · [Configurazione](README_CONFIGURAZIONE.md)
+[Indice DRV Community Bridge](README.md) · [Discord e identità](DISCORD.md) · [Configurazione](README_CONFIGURAZIONE.md)
 
 Mantieni una sola istanza di ciascun processo. Monitor, bot comandi, news e welcome condividono la configurazione ambiente, ma hanno responsabilità e registri separati.
 
 ## Unità systemd
 
-Nel repository disponi dell'unità `systemd/drv-bot.service` per il monitor. Per gli altri processi crea i file indicati:
+Le [unità fornite](systemd/README.md) usano il percorso `/opt/drv-bot` e l'utente `drvbot`.
 
-| File in `/etc/systemd/system/` | Script in `ExecStart` |
-| --- | --- |
-| `drv-fluxer-bot.service` | `/opt/drv-bot/bot_main.py` |
-| `drv-news.service` | `/opt/drv-bot/news_main.py` |
-| `drv-welcome.service` | `/opt/drv-bot/welcome_main.py` |
+| Unità | Processo | Ambiente |
+| --- | --- | --- |
+| drv-bot | main.py | .env |
+| drv-fluxer-bot | bot_main.py | .env |
+| drv-discord-bot | discord_main.py | drv-discord.env e /etc/drv-identity.env |
+| drv-news | news_main.py | .env |
+| drv-welcome | welcome_main.py | .env |
 
-Per il bot comandi:
-
-```bash
-sudo nano /etc/systemd/system/drv-fluxer-bot.service
-```
-
-Disponi del seguente modello completo:
-
-```ini
-[Unit]
-Description=DRV Fluxer Command Bot
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=drvbot
-Group=drvbot
-WorkingDirectory=/opt/drv-bot
-EnvironmentFile=/opt/drv-bot/.env
-ExecStart=/opt/drv-bot/venv/bin/python /opt/drv-bot/bot_main.py
-Restart=always
-RestartSec=5
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/opt/drv-bot/state
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Per news e welcome scegli gli altri nomi file e sostituisci descrizione e script in `ExecStart`. Il modello lascia scrivibile `state/`; codice e configurazioni devono essere leggibili da `drvbot`. Se scegli percorsi runtime diversi, adegua anche `ReadWritePaths`.
-
-Dopo avere creato le unità e completato la configurazione dei servizi scelti:
+Da un clone nuovo installa le unità mancanti. Su un server operativo confronta anche le personalizzazioni locali con `systemctl cat NOME.service` prima di aggiornare.
 
 ```bash
+cd /opt/drv-bot
+sudo systemd-analyze verify systemd/*.service &&
+sudo cp -n systemd/*.service /etc/systemd/system/ &&
 sudo systemctl daemon-reload
-sudo systemctl enable --now drv-bot drv-fluxer-bot drv-news drv-welcome
 ```
 
-Ometti i servizi che non hai configurato. `enable` ne dispone l'avvio dopo il riavvio della macchina; `--now` li avvia subito. Le funzioni roster, ruoli, War Room e addestramento sono interne a `drv-fluxer-bot` e non richiedono ulteriori unità.
+Dopo aver compilato i file locali e verificato il database, avvia il monitor. Verifica che il JSON sia recente prima di avviare i bot.
+
+```bash
+sudo systemctl enable --now drv-bot
+sudo journalctl -u drv-bot -n 40 --no-pager
+```
+
+Avvia solo i moduli configurati. Roster, War Room e corsi Fluxer dipendono da `drv-fluxer-bot`. Per Discord segui la [verifica dedicata](DISCORD.md#verifica-prima-dellavvio).
+
+```bash
+sudo systemctl enable --now drv-fluxer-bot
+sudo systemctl enable --now drv-news drv-welcome
+```
 
 ## Gestione ordinaria
 
@@ -200,23 +181,23 @@ Resta applicato `max_age_hours`: un articolo troppo vecchio viene nuovamente sca
 
 Mantieni insieme PostgreSQL, `.env`, i file in `config/` e `state/`. PostgreSQL contiene progressione, collegamenti, news, roster, missioni, corsi, valutazioni e audit. SQLite conserva soltanto il registro welcome.
 
-Per una copia coordinata del bot, scegli una breve finestra senza scritture applicative. L'esempio assume PostgreSQL locale e tutti e quattro i servizi installati:
+Per una copia coordinata del bot, scegli una breve finestra senza scritture applicative. L'esempio assume PostgreSQL locale e tutti e cinque i servizi installati e attivi. Se Discord è assente, ometti la sua unità e i due relativi file di ambiente:
 
 ```bash
 sudo install -d -m 700 /var/backups/drv-bot
-sudo systemctl stop drv-bot drv-fluxer-bot drv-news drv-welcome
+sudo systemctl stop drv-bot drv-fluxer-bot drv-news drv-welcome drv-discord-bot
 sudo bash -c 'set -e
 stamp=$(date +%Y%m%d-%H%M%S)
 sudo -u postgres pg_dump -Fc drvbot > "/var/backups/drv-bot/postgres-$stamp.dump"
-tar -czf "/var/backups/drv-bot/files-$stamp.tar.gz" -C /opt/drv-bot .env config state
+tar -czf "/var/backups/drv-bot/files-$stamp.tar.gz" -C /opt/drv-bot .env config state drv-discord.env -C /etc drv-identity.env
 chmod 600 "/var/backups/drv-bot/postgres-$stamp.dump" "/var/backups/drv-bot/files-$stamp.tar.gz"
 '
-sudo systemctl start drv-bot drv-fluxer-bot drv-news drv-welcome
+sudo systemctl start drv-bot drv-fluxer-bot drv-news drv-welcome drv-discord-bot
 ```
 
 Leggi l'esito dei comandi: un errore non costituisce un backup riuscito. Per PostgreSQL remoto scegli la connessione appropriata e credenziali protette. Mantieni le copie fuori dal repository e trasferiscile anche su una destinazione separata.
 
-Per ripristinare ferma i servizi, ripristina PostgreSQL con gli strumenti PostgreSQL e i file mantenendo proprietari e permessi compatibili con `drvbot`, poi avvia i servizi. Non sovrascrivere un database in uso con una copia di file.
+Il file `drv-identity.env` è alla radice dell’archivio. Estrai in una directory privata e riposizionalo in `/etc` con proprietario root e modalità 0600. Per ripristinare ferma i servizi, ripristina PostgreSQL con gli strumenti PostgreSQL e i file mantenendo proprietari e permessi compatibili con `drvbot`, poi avvia i servizi. Non sovrascrivere un database in uso con una copia di file.
 
 ## Aggiornamenti del repository
 
@@ -234,10 +215,10 @@ I comandi presuppongono che `drvbot` possieda il clone e disponga dell'accesso G
 Mantieni le personalizzazioni di `config/config.yml`, `config/news.yml` e `config/welcome.txt`: sono file versionati e possono entrare in conflitto con gli aggiornamenti. Con una working tree pulita e modifiche esaminate:
 
 ```bash
-sudo systemctl stop drv-bot drv-fluxer-bot drv-news drv-welcome
+sudo systemctl stop drv-bot drv-fluxer-bot drv-news drv-welcome drv-discord-bot
 sudo -u drvbot git pull --ff-only
 sudo -u drvbot ./venv/bin/python -m pip install -r requirements.txt
-sudo systemctl start drv-bot drv-fluxer-bot drv-news drv-welcome
+sudo systemctl start drv-bot drv-fluxer-bot drv-news drv-welcome drv-discord-bot
 ```
 
 Se `pull` o l'installazione delle dipendenze falliscono, risolvi l'errore prima di proseguire. Non scegliere `reset --hard` per eliminare conflitti senza avere conservato le modifiche locali. Un aggiornamento dei soli README non richiede il riavvio dei servizi.

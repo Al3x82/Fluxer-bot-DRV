@@ -1,8 +1,31 @@
-# DRV Bot per Fluxer
+# DRV Community Bridge
 
-Con DRV Bot colleghi Arma 3, Arma Reforger e TeamSpeak alla tua community Fluxer. Ottieni lo stato dei server, la progressione dei membri, un roster aggiornabile, missioni organizzate nella War Room e percorsi di addestramento con qualifiche.
+Gestisci una community di Arma 3 e Arma Reforger su **Fluxer e Discord**. Il monitor raccoglie lo stato dei server e di TeamSpeak. Il profilo DRV collega gli account delle due piattaforme e permette ai membri di consultare progressione e qualifiche.
 
-Questa guida accompagna l'installazione del **bot su un nuovo server che ospita un'istanza Fluxer già funzionante**. Il repository non installa Fluxer, i server di gioco o TeamSpeak. Puoi mantenere questi ultimi su altre macchine, purché siano raggiungibili dal monitor.
+| Da dove partire | Guida |
+| --- | --- |
+| Sono un giocatore | [Collega gli account e verifica il profilo](DISCORD.md#collegare-due-account) |
+| Gestisco un server esistente | [File locali](CONFIGURAZIONE_LOCALE.md) · [Backup e aggiornamenti](README_SERVIZI.md#backup) |
+| Voglio aggiungere Discord | [Configurazione e collaudo](DISCORD.md) |
+| Parto da zero | Leggi prima i requisiti del database qui sotto |
+
+> **Database nuovo** — Il codice include strumenti di migrazione legati ai profili storici DRV. La procedura completa per inizializzare le identità su un database vuoto resta da validare. Puoi provare i sorgenti con dati sintetici senza avviare i bot.
+
+## Come comunicano i servizi
+
+```mermaid
+flowchart TD
+    G[Arma 3 e Reforger] --> M[Monitor]
+    T[TeamSpeak] --> M
+    M --> S[Stato JSON]
+    M --> P[(PostgreSQL)]
+    S --> F[Bot Fluxer]
+    S --> D[Bot Discord]
+    F <--> P
+    D <--> P
+```
+
+Fluxer gestisce missioni e corsi. Discord pubblica lo stato e può mostrare roster e War Room. Le iscrizioni da Discord sono disabilitate nel modello iniziale. Il servizio di benvenuto conserva il proprio registro in SQLite.
 
 ## Funzionalità principali
 
@@ -43,7 +66,7 @@ Mantieni separati il token del bot e l'URL del webhook: il monitor pubblica tram
 
 ## 2. Installa codice e dipendenze
 
-Gli esempi prevedono Ubuntu, Python 3.10 o successivo, PostgreSQL locale, directory `/opt/drv-bot` e utente di servizio `drvbot`. Scegli un'installazione pulita: i comandi seguenti presuppongono che utente e directory non esistano.
+Gli esempi prevedono Ubuntu, Python 3.12, PostgreSQL locale, directory `/opt/drv-bot` e utente di servizio `drvbot`. Scegli un'installazione pulita: i comandi seguenti presuppongono che utente e directory non esistano.
 
 ```bash
 sudo apt update
@@ -56,6 +79,12 @@ cd /opt/drv-bot
 sudo -u drvbot python3 -m venv venv
 sudo -u drvbot ./venv/bin/python -m pip install --upgrade pip
 sudo -u drvbot ./venv/bin/python -m pip install -r requirements.txt
+```
+
+Per provare i sorgenti in una copia temporanea con ID sintetici esegui il comando seguente. I test PostgreSQL richiedono un ambiente di collaudo separato.
+
+```bash
+sudo -u drvbot ./venv/bin/python -B tools/test_public.py
 ```
 
 ## 3. Predisponi il database del bot
@@ -75,108 +104,35 @@ CREATE DATABASE drvbot OWNER drvbot;
 \q
 ```
 
-Con `\password` scegli la password senza scriverla in un comando SQL salvato nella cronologia. Il bot crea le proprie tabelle all'avvio; i moduli aggiungono le strutture di cui hanno bisogno.
+Verifica lo schema delle identità prima di attivare i bot. [Controlli e limiti della migrazione](DISCORD.md#database-e-identità).
 
-## 4. Predisponi ambiente e configurazione
+## 4. Prepara la configurazione
+
+Segui la [tabella dei modelli](CONFIGURAZIONE_LOCALE.md). Su un clone nuovo crea i file mancanti dalla radice del progetto. Su un server operativo conserva le copie già compilate.
 
 ```bash
 cd /opt/drv-bot
-sudo -u drvbot cp env.example .env
-sudo nano .env
-sudo chown drvbot:drvbot .env
-sudo chmod 600 .env
-sudo install -d -o drvbot -g drvbot -m 2770 /opt/drv-bot/state
-sudo nano /opt/drv-bot/config/config.yml
+sudo install -d -o drvbot -g drvbot -m 2770 state
+sudo -u drvbot bash -eu <<'SH'
+umask 077
+cp -n env.example .env
+for src in config/*.example.*; do
+    cp -n "$src" "${src/.example./.}"
+done
+SH
 ```
 
-Leggi il modello `env.example` come elenco iniziale: contiene segnaposto e non comprende tutte le opzioni dei moduli più recenti. Nella [guida alla configurazione](README_CONFIGURAZIONE.md) trovi anche War Room, RCON e welcome.
-
-**Il file `config/config.yml` nel repository contiene ID della community DRV e alcuni moduli già abilitati.** Su una nuova community scegli i tuoi ID prima di avviare il bot. Finché la configurazione non è completa, poni a `false`:
-
-```yaml
-community:
-  roles:
-    enabled: false
-  roster:
-    enabled: false
-  training:
-    enabled: false
-  tickets:
-    enabled: false
-  moderation:
-    enabled: false
-```
-
-Quello sopra è un frammento: modifica le chiavi già presenti, senza duplicare `community` o cancellare le sezioni `xp`, `rating` e `news`. Sostituisci anche `staff_role_ids`; per un'installazione ancora senza qualifiche scegli `qualification_role_ids: {}`. Lascia `WAR_ROOM_CHANNEL_ID` vuoto finché il relativo canale non è pronto.
-
-Disponi almeno di questi valori validi in `.env`:
-
-```dotenv
-DATABASE_URL=postgresql://drvbot:PASSWORD_CODIFICATA@127.0.0.1:5432/drvbot
-DRV_CONFIG=/opt/drv-bot/config/config.yml
-STATE_FILE=/opt/drv-bot/state/drv-state.json
-MESSAGE_ID_FILE=/opt/drv-bot/state/fluxer_status_message_id
-
-FLUXER_INSTANCE_URL=https://chat.example.org
-FLUXER_BOT_TOKEN=TOKEN_DEL_BOT
-FLUXER_BOT_PREFIX=.
-FLUXER_BOT_GUILD_ID=ID_COMMUNITY
-FLUXER_BOT_ADMIN_IDS=ID_AMMINISTRATORE
-FLUXER_BOT_CHANNEL_IDS=ID_CANALE_COMANDI
-FLUXER_BOT_ALLOW_SELF_LINK=false
-FLUXER_BOT_INTENTS=513
-FLUXER_GATEWAY_AUTH_STYLE=bot
-FLUXER_WEBHOOK_URL=URL_WEBHOOK_STATO
-```
-
-Sostituisci ogni segnaposto. Nella URL PostgreSQL codifica i caratteri riservati della password con percent-encoding. Nel token del bot ometti il prefisso `Bot `. Mantieni vuote le liste facoltative di operatori e bot fidati finché non scegli gli ID autorizzati.
-
-Per ogni server scegli host e porta di query effettivi; poni a `false` le relative variabili `ARMA3_ENABLED`, `REFORGER_ENABLED` o `TS_ENABLED` se il servizio non è previsto. Completa news e welcome soltanto se intendi avviarli.
-
-## 5. Attiva i servizi
-
-Il progetto dispone di quattro processi indipendenti:
-
-| Servizio | Script | Compito |
-| --- | --- | --- |
-| `drv-bot` | `main.py` | Monitor, stato JSON, webhook e sessioni XP |
-| `drv-fluxer-bot` | `bot_main.py` | Comandi, roster, War Room, addestramento e gestione community |
-| `drv-news` | `news_main.py` | Raccolta e pubblicazione news |
-| `drv-welcome` | `welcome_main.py` | Benvenuto ai nuovi membri |
-
-Per il monitor disponi già dell'unità nel repository:
+Compila `.env` e i file in `config/` seguendo la [guida di configurazione](README_CONFIGURAZIONE.md). **Compila anche `config/drv_ids.json`**. I moduli che importano `drv_site` verificano subito gli ID di entrambe le piattaforme, anche se il servizio Discord è spento. I valori vuoti non superano la validazione.
 
 ```bash
-sudo cp /opt/drv-bot/systemd/drv-bot.service /etc/systemd/system/
+sudo -u drvbot ./venv/bin/python -B -c 'from drv_site import SITE; print("Formato ID valido")'
 ```
 
-Per gli altri processi leggi il [modello systemd e la procedura completa](README_SERVIZI.md#unità-systemd). Crea le unità dei servizi scelti, poi:
+Questo controllo verifica formato e duplicati. Verifica separatamente che gli ID corrispondano ai canali e ai ruoli effettivi.
 
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now drv-bot drv-fluxer-bot
-```
+## 5. Avvia i servizi configurati
 
-Se hai configurato anche news e welcome e creato le relative unità:
-
-```bash
-sudo systemctl enable --now drv-news drv-welcome
-```
-
-Systemd legge `.env` tramite `EnvironmentFile`. Non occorre aprire un server HTTP aggiuntivo per il bot: il monitor e il bot condividono il file JSON locale e PostgreSQL.
-
-## 6. Prendi in gestione la community
-
-Leggi lo stato dei servizi installati:
-
-```bash
-sudo systemctl status drv-bot drv-fluxer-bot --no-pager
-sudo journalctl -u drv-bot -u drv-fluxer-bot -n 60 --no-pager
-```
-
-Nel canale comandi ottieni la guida con `.help` e le presenze con `.players`. Quando il monitor ha rilevato un giocatore, collega la sua identità con `.bind` oppure, se il roster è attivo, con `.roster bind`.
-
-Procedi quindi con le guide dedicate: scegli i gradi, attiva il roster, predisponi le qualifiche e organizza missioni e corsi. Mantieni una copia di PostgreSQL, `.env`, configurazioni e directory `state/`: insieme contengono impostazioni, registri e riferimenti ai messaggi persistenti.
+Segui la [procedura systemd](README_SERVIZI.md#unità-systemd). Avvia prima il monitor e verifica che aggiorni il file di stato. Per Discord completa i [controlli di avvio](DISCORD.md#verifica-prima-dellavvio). Su un server esistente verifica gli account scollegati prima di riavviare i bot.
 
 ## Offri un caffè o qualche token IA
 

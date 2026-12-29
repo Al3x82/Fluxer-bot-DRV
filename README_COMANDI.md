@@ -1,6 +1,6 @@
 # Comandi, profili e gestione community
 
-[Torna all'installazione](README.md) · [Configurazione](README_CONFIGURAZIONE.md)
+[Indice DRV Community Bridge](README.md) · [Discord e identità](DISCORD.md) · [Configurazione](README_CONFIGURAZIONE.md)
 
 Gli esempi presuppongono `FLUXER_BOT_PREFIX=.`. Leggi `[argomento]` come facoltativo e `a|b` come scelta fra alternative: non scrivere parentesi o barre nel comando effettivo. Sostituisci `ID` e `@utente` con l'ID o la menzione pertinenti.
 
