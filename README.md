@@ -1,6 +1,6 @@
 # DRV Community Bridge
 
-Gestisci una community di Arma 3 e Arma Reforger su **Fluxer e Discord**. Il monitor raccoglie lo stato dei server e di TeamSpeak. Il profilo DRV collega gli account delle due piattaforme e permette ai membri di consultare progressione e qualifiche.
+Con il bot Python di **Drunken Reapers Veterans (DRV)** gestisci una community di Arma 3 e Arma Reforger su **Fluxer e Discord**. Il monitor raccoglie lo stato dei server e di TeamSpeak. Il profilo DRV collega gli account delle due piattaforme e permette ai membri di consultare progressione e qualifiche.
 
 | Da dove partire | Guida |
 | --- | --- |
@@ -26,6 +26,14 @@ flowchart TD
 ```
 
 Fluxer gestisce missioni e corsi. Discord pubblica lo stato e può mostrare roster e War Room. Le iscrizioni da Discord sono disabilitate nel modello iniziale. Il servizio di benvenuto conserva il proprio registro in SQLite.
+
+| Servizio | Script | Funzione |
+| --- | --- | --- |
+| `drv-bot` | `main.py` | Stato dei server, presenze e progressione XP |
+| `drv-fluxer-bot` | `bot_main.py` | Comandi, roster, War Room, corsi e qualifiche |
+| `drv-discord-bot` | `discord_main.py` | Comandi Discord, pubblicazione dello stato e sincronizzazione dei ruoli |
+| `drv-news` | `news_main.py` | Pubblicazione delle notizie |
+| `drv-welcome` | `welcome_main.py` | Accoglienza dei nuovi membri su Fluxer |
 
 ## Funzionalità principali
 
@@ -132,7 +140,21 @@ Questo controllo verifica formato e duplicati. Verifica separatamente che gli ID
 
 ## 5. Avvia i servizi configurati
 
-Segui la [procedura systemd](README_SERVIZI.md#unità-systemd). Avvia prima il monitor e verifica che aggiorni il file di stato. Per Discord completa i [controlli di avvio](DISCORD.md#verifica-prima-dellavvio). Su un server esistente verifica gli account scollegati prima di riavviare i bot.
+Le [unità systemd](systemd/README.md) presuppongono il percorso `/opt/drv-bot`. Verifica canali, permessi e gerarchia dei ruoli prima di abilitare la sincronizzazione. Segui la [procedura systemd](README_SERVIZI.md#unità-systemd). Avvia prima il monitor e verifica che aggiorni il file di stato. Per Discord completa i [controlli di avvio](DISCORD.md#verifica-prima-dellavvio). Su un server esistente verifica gli account scollegati prima di riavviare i bot.
+
+Se hai già caricato l’ambiente del servizio Discord, puoi verificare la configurazione e la leggibilità del file di stato con `venv/bin/python -B discord_main.py --check`.
+
+## Prima di pubblicare modifiche
+
+Conserva i backup dei database e delle configurazioni fuori dal repository. Dopo aver selezionato i file con `git add`, esegui questi controlli dalla radice del progetto.
+
+```bash
+git diff --cached --check
+venv/bin/python -B tools/check_index.py
+git diff --cached --stat
+```
+
+Lo script controlla l’intero indice Git, segnala percorsi privati e possibili ID reali ed esegue i test pubblici sui file selezionati. Rivedi anche `git diff --cached` in locale per individuare eventuali credenziali e dati personali sfuggiti ai controlli. I test isolati non verificano i servizi in produzione.
 
 ## Offri un caffè o qualche token IA
 
