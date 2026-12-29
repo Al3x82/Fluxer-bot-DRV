@@ -1,7 +1,6 @@
 # Python
 __pycache__/
 *.py[cod]
-*.pyo
 *.egg-info/
 build/
 dist/
@@ -20,15 +19,25 @@ venv/
 *.pfx
 
 # Configuration templates
-!.env.example
 !*.env.example
+
+# Local community configuration
+/config/config.yml
+/config/news.yml
+/config/welcome.txt
+/config/drv_ids.json
+/config/discord_qualification_roles.json
 
 # Runtime state
 /state/*
 !/state/.gitkeep
 
 # Local databases
+*.db
+*.db-wal
+*.db-shm
 *.sqlite
+*.sqlite-*
 *.sqlite3
 *.sqlite3-*
 *.sqlite3.bak*
@@ -44,6 +53,7 @@ venv/
 *.pre-*
 *.original.py
 *.tmp
+*.zip
 *.swp
 *~
 
@@ -64,22 +74,3 @@ Thumbs.db
 
 # Temporary installation files
 /tmp/
-
-/config/drv_ids.json
-
-/config/discord_qualification_roles.json
-
-# Local community configuration
-/config/config.yml
-/config/news.yml
-/config/welcome.txt
-
-/.env
-
-/drv-discord.env
-
-/state/
-
-/venv/
-
-/__pycache__/
