@@ -1,6 +1,6 @@
 # Roster, missioni completate e distintivi
 
-[Torna all'installazione](README.md) · [Configurazione](README_CONFIGURAZIONE.md)
+[Indice DRV Community Bridge](README.md) · [Discord e identità](DISCORD.md) · [Configurazione](README_CONFIGURAZIONE.md)
 
 Il roster mantiene una scheda per ID Fluxer collegato a un'identità di gioco. Ottieni grado, XP, tempo di gioco, rating, classifica, qualifiche e completamenti registrati dallo staff. I bot e gli utenti senza collegamento non generano una scheda.
 

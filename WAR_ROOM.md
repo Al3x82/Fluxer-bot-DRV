@@ -1,6 +1,6 @@
 # War Room: missioni e squadre
 
-[Torna all'installazione](README.md) · [Addestramento](ADDESTRAMENTO.md) · [Roster](README_ROSTER.md)
+[Indice DRV Community Bridge](README.md) · [Discord e identità](DISCORD.md) · [Addestramento](ADDESTRAMENTO.md) · [Roster](README_ROSTER.md)
 
 Nella War Room organizzi più missioni contemporaneamente. Ogni operazione mantiene ID, scheda, squadre, obiettivi e iscrizioni indipendenti. La modalità mista permette ai membri di scegliere il posto durante le iscrizioni e allo staff di gestire la formazione.
 
